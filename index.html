@@ -13,7 +13,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -378,86 +379,7 @@
       </main>
     </section>
 
-    <!-- ==================== TELA 7: EXTRATO VISUAL & PDF ==================== -->
-    <section id="view-extrato" class="view">
-      <header class="header-curved header-compact no-print">
-        <div class="header-top">
-          <button class="icon-btn" onclick="app.backToClient()">
-            <i data-lucide="x"></i>
-          </button>
-          <div class="header-brand">
-            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
-            <span class="header-subtitle">Extrato de Compras</span>
-          </div>
-          <button class="icon-btn" onclick="app.downloadExtratoPDF()" title="Baixar PDF">
-            <i data-lucide="file-down"></i>
-          </button>
-        </div>
-      </header>
-
-      <main class="content">
-        <div class="extrato-sheet" id="extrato-sheet">
-          <div class="extrato-header">
-            <img src="logoes.png" alt="Severo Essence" class="extrato-logo-img" />
-            <p class="extrato-sub">EXTRATO DE COMPRAS</p>
-            <p>Gerado pelo vendedor(a) <strong>Suzan Severo</strong></p>
-            <p id="ext-period-label">Extrato Total</p>
-            <div class="extrato-client-box">
-              <span>CLIENTE</span>
-              <strong id="ext-client-name">Nome: Cliente</strong>
-            </div>
-          </div>
-
-          <div class="extrato-legend">
-            <strong>Legenda dos campos da tabela:</strong><br />
-            Qtd./Parc. = Quantidade do produto ou parcela (ex: 1/3) • Vlr. Unit./Parc. = Valor unitário ou da parcela.<br />
-            Descrições longas são quebradas em múltiplas linhas automaticamente.
-          </div>
-
-          <h4 class="extrato-section-title">Itens do Extrato</h4>
-
-          <table class="extrato-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Descrição</th>
-                <th>Qtd./Parc.</th>
-                <th>Vlr. Unit./Parc.</th>
-                <th>Vlr. Total</th>
-                <th>Data</th>
-              </tr>
-            </thead>
-            <tbody id="ext-tbody"></tbody>
-          </table>
-
-          <div class="extrato-footer">
-            <p class="extrato-count-line">Total de itens no extrato: <strong id="ext-total-items">0</strong></p>
-            <div class="extrato-total-divider"></div>
-            <div class="extrato-total-plain">
-              <span>TOTAL A PAGAR:</span>
-              <strong id="ext-total-pay">R$ 0,00</strong>
-            </div>
-            <div class="extrato-total-divider"></div>
-            <p class="extrato-meta" id="ext-generated-at"></p>
-            <div class="extrato-bottom-bar">
-              <span id="ext-bottom-left"></span>
-              <span id="ext-page-label">Página 1 de 1</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="extrato-actions no-print">
-          <button class="btn-primary" onclick="app.downloadExtratoPDF()">
-            <i data-lucide="file-down"></i> Baixar PDF
-          </button>
-          <button class="btn-whatsapp" onclick="app.shareExtratoPDF()">
-            <i data-lucide="share-2"></i> Compartilhar PDF / WhatsApp
-          </button>
-        </div>
-      </main>
-    </section>
-
-    <!-- ==================== TELA 8: ESTOQUE (COM CADASTRO + FOTO) ==================== -->
+    <!-- ==================== TELA 7: ESTOQUE (COM CADASTRO + FOTO) ==================== -->
     <section id="view-stock" class="view">
       <header class="header-curved header-compact">
         <div class="header-top">
@@ -595,7 +517,7 @@
           <div class="extrato-opt-icon"><i data-lucide="file-text"></i></div>
           <div class="extrato-opt-text">
             <strong>Gerar extrato total</strong>
-            <span>Gera o extrato completo</span>
+            <span>Baixa o PDF completo direto</span>
           </div>
           <i data-lucide="chevron-right"></i>
         </button>
@@ -603,7 +525,7 @@
           <div class="extrato-opt-icon"><i data-lucide="calendar-days"></i></div>
           <div class="extrato-opt-text">
             <strong>Definir uma data</strong>
-            <span>Escolha um período específico</span>
+            <span>Escolha um período e baixe o PDF</span>
           </div>
           <i data-lucide="chevron-right"></i>
         </button>
