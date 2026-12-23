@@ -1,21 +1,21 @@
 /**
  * Aplicação Principal — Severo Essence Semijoias
- * Depende de: js/db.js (camada isolada de dados)
+ * Depende de: js/db.js
  */
 
 const app = {
   state: {
     view: 'home',
     previousView: 'home',
-    period: 'month', // 'month' | 'year' | 'all'
-    clientFilter: 'all', // 'all' | 'debtors' | 'credit'
+    period: 'month',
+    clientFilter: 'all',
     selectedClientId: null,
     clients: [],
     movements: [],
     stock: [],
     uploads: {
       prodImgData: '',
-      cliImgData: ''
+      stkImgData: ''
     },
     lastExtratoText: ''
   },
@@ -61,7 +61,6 @@ const app = {
     if (window.lucide) lucide.createIcons();
   },
 
-  // ==================== NAVEGAÇÃO & MODAIS ====================
   navigate(viewName) {
     if (viewName !== this.state.view) {
       this.state.previousView = this.state.view;
@@ -72,12 +71,10 @@ const app = {
     const target = document.getElementById(`view-${viewName}`);
     if (target) target.classList.add('active');
 
-    // Atualiza barra inferior
     document.querySelectorAll('.nav-item[data-target]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.target === viewName);
     });
 
-    // Controla FAB (esconde nas telas de formulário/extrato)
     const fab = document.getElementById('fab-btn');
     const hideFabViews = ['add-payment', 'add-installment', 'add-product', 'add-client', 'extrato'];
     fab.style.display = hideFabViews.includes(viewName) ? 'none' : 'flex';
@@ -98,6 +95,8 @@ const app = {
   handleFabClick() {
     if (this.state.view === 'client' && this.state.selectedClientId) {
       this.openModal('modal-quick-action');
+    } else if (this.state.view === 'stock') {
+      this.openModal('modal-add-stock');
     } else {
       this.navigate('add-client');
     }
@@ -132,7 +131,6 @@ const app = {
     this._toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
   },
 
-  // ==================== FORMATAÇÃO & CÁLCULOS ====================
   formatBRL(value) {
     return Number(value || 0).toLocaleString('pt-BR', {
       style: 'currency',
@@ -184,7 +182,6 @@ const app = {
     };
   },
 
-  // ==================== RENDER: KPIs & HOME ====================
   setPeriod(period) {
     this.state.period = period;
     document.querySelectorAll('.period-tab').forEach(tab => {
@@ -209,7 +206,6 @@ const app = {
       }
     });
 
-    // A receber geral (saldo devedor somado dos clientes)
     let toReceive = 0;
     this.state.clients.forEach(c => {
       const bal = this.getClientBalance(c.id).balance;
@@ -277,13 +273,9 @@ const app = {
         balanceBadge = `<span class="badge badge-success">Haver ${this.formatBRL(Math.abs(info.balance))}</span>`;
       }
 
-      const avatarContent = c.photo
-        ? `<img src="${c.photo}" alt="${c.name}" />`
-        : c.name.charAt(0).toUpperCase();
-
       return `
         <div class="client-card" onclick="app.openClient('${c.id}')">
-          <div class="avatar-box">${avatarContent}</div>
+          <div class="avatar-box">${c.name.charAt(0).toUpperCase()}</div>
           <div class="client-info">
             <div class="client-name">${this.escapeHtml(c.name)}</div>
             <div class="client-obs">${this.escapeHtml(c.notes || 'Sem observação')}</div>
@@ -300,7 +292,6 @@ const app = {
     if (window.lucide) lucide.createIcons();
   },
 
-  // ==================== RENDER: MOVIMENTAÇÕES ====================
   openClient(clientId) {
     this.state.selectedClientId = clientId;
     this.renderClientMovements(clientId);
@@ -401,7 +392,6 @@ const app = {
     this.toast('Movimentação removida');
   },
 
-  // ==================== FORMULÁRIOS ====================
   async savePayment(e) {
     e.preventDefault();
     const clientId = this.state.selectedClientId;
@@ -576,7 +566,7 @@ const app = {
     const created = await db.addClient({
       name,
       tier,
-      photo: this.state.uploads.cliImgData || '',
+      photo: '',
       notes,
       lastPaymentDate: '',
       extra: {
@@ -590,8 +580,6 @@ const app = {
     });
 
     document.getElementById('form-client').reset();
-    this.state.uploads.cliImgData = '';
-    document.getElementById('cli-img-preview').innerHTML = `<i data-lucide="user"></i>`;
 
     await this.refreshData();
     this.renderAll();
@@ -599,7 +587,36 @@ const app = {
     this.toast('Cliente cadastrado!');
   },
 
-  // ==================== ESTOQUE ====================
+  async saveStockItem(e) {
+    e.preventDefault();
+    const name = document.getElementById('stk-name').value.trim();
+    const price = Number(document.getElementById('stk-price').value);
+    const profitPercent = Number(document.getElementById('stk-percent').value ?? 30);
+    const qty = Math.max(1, Number(document.getElementById('stk-qty').value || 1));
+    const photo = this.state.uploads.stkImgData || '';
+
+    await db.upsertStockItem({
+      name,
+      price,
+      profitPercent,
+      photo,
+      qty,
+      deltaQty: 0
+    });
+
+    document.getElementById('form-stock').reset();
+    document.getElementById('stk-percent').value = 30;
+    document.getElementById('stk-qty').value = 1;
+    this.state.uploads.stkImgData = '';
+    document.getElementById('stk-img-preview').innerHTML = `<i data-lucide="image"></i>`;
+
+    this.closeModal('modal-add-stock');
+    await this.refreshData();
+    this.renderStock();
+    if (window.lucide) lucide.createIcons();
+    this.toast('Produto adicionado ao estoque!');
+  },
+
   renderStock() {
     const listEl = document.getElementById('stock-list');
     if (!listEl) return;
@@ -624,6 +641,8 @@ const app = {
         <i data-lucide="plus-circle" style="color: var(--brand-gold);"></i>
       </div>
     `).join('');
+
+    if (window.lucide) lucide.createIcons();
   },
 
   useStockItem(stockId) {
@@ -640,11 +659,14 @@ const app = {
     document.getElementById('prod-price').value = item.price;
     document.getElementById('prod-percent').value = item.profitPercent ?? 30;
     document.getElementById('prod-qty').value = 1;
+    if (item.photo) {
+      this.state.uploads.prodImgData = item.photo;
+      document.getElementById('prod-img-preview').innerHTML = `<img src="${item.photo}" alt="${item.name}" />`;
+    }
     this.updateProfitPreview();
     this.navigate('add-product');
   },
 
-  // ==================== EXTRATO & WHATSAPP ====================
   generateExtrato(mode) {
     const client = this.state.clients.find(c => c.id === this.state.selectedClientId);
     if (!client) return;
@@ -693,7 +715,6 @@ const app = {
     document.getElementById('ext-generated-at').textContent =
       `Relatório gerado em ${new Date().toLocaleString('pt-BR')} • Severo Essence`;
 
-    // Monta texto para WhatsApp
     const lines = [
       `*Severo Essence Semijoias*`,
       `Extrato de compras — *${client.name}*`,
@@ -715,7 +736,6 @@ const app = {
     window.open(`https://wa.me/?text=${text}`, '_blank');
   },
 
-  // ==================== IMAGEM BASE64 & VOZ ====================
   handleImageSelect(event, previewId, stateKey) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -724,7 +744,6 @@ const app = {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        // Compressão leve para caber bem no Firestore sem bucket externo
         const canvas = document.createElement('canvas');
         const maxSide = 480;
         let { width, height } = img;
