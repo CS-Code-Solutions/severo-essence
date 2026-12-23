@@ -8,6 +8,7 @@ const app = {
     view: 'home',
     previousView: 'home',
     period: 'month',
+    selectedMonth: '',
     clientFilter: 'all',
     selectedClientId: null,
     clients: [],
@@ -31,12 +32,15 @@ const app = {
 
   async init() {
     this.setDefaultDates();
+    const now = new Date();
+    this.state.selectedMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     try {
       await this.refreshData();
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
       this.toast('Erro ao carregar dados locais');
     }
+    this.populateMonthSelector();
     this.renderAll();
     this.safeIcons();
   },
@@ -65,7 +69,68 @@ const app = {
     this.state.stock = stock;
   },
 
+  formatMonthLabel(ym) {
+    if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return 'Mês atual';
+    const [y, m] = ym.split('-').map(Number);
+    const months = [
+      'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+      'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'
+    ];
+    return `${months[m - 1]}/${y}`;
+  },
+
+  populateMonthSelector() {
+    const select = document.getElementById('select-month');
+    if (!select) return;
+
+    const now = new Date();
+    const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const set = new Set([currentYM]);
+
+    this.state.movements.forEach(m => {
+      if (m.date && /^\d{4}-\d{2}/.test(m.date)) {
+        set.add(m.date.slice(0, 7));
+      }
+    });
+
+    if (this.state.selectedMonth) {
+      set.add(this.state.selectedMonth);
+    }
+
+    const sorted = Array.from(set).sort((a, b) => b.localeCompare(a));
+    if (!sorted.includes(this.state.selectedMonth)) {
+      this.state.selectedMonth = currentYM;
+    }
+
+    select.innerHTML = sorted
+      .map(ym => `<option value="${ym}">${this.formatMonthLabel(ym)}</option>`)
+      .join('');
+    select.value = this.state.selectedMonth;
+  },
+
+  onMonthSelect(ym) {
+    if (!ym) return;
+    this.state.selectedMonth = ym;
+    this.renderKPIs();
+  },
+
+  stepMonth(delta) {
+    const select = document.getElementById('select-month');
+    if (!select || !select.options.length) return;
+    const options = Array.from(select.options).map(o => o.value);
+    const idx = options.indexOf(this.state.selectedMonth);
+    const nextIdx = idx - delta;
+    if (nextIdx >= 0 && nextIdx < options.length) {
+      this.state.selectedMonth = options[nextIdx];
+      select.value = this.state.selectedMonth;
+      this.renderKPIs();
+    } else {
+      this.toast('Sem outros meses registrados nesse sentido');
+    }
+  },
+
   renderAll() {
+    this.populateMonthSelector();
     this.renderKPIs();
     this.renderClients();
     this.renderStock();
@@ -158,10 +223,14 @@ const app = {
 
   matchesPeriod(dateIso) {
     if (!dateIso || this.state.period === 'all') return true;
-    const now = new Date();
     const [y, m] = dateIso.split('-').map(Number);
-    if (this.state.period === 'year') return y === now.getFullYear();
-    return y === now.getFullYear() && m === (now.getMonth() + 1);
+    if (this.state.period === 'year') {
+      const refYear = Number((this.state.selectedMonth || '').split('-')[0]) || new Date().getFullYear();
+      return y === refYear;
+    }
+    const [selY, selM] = (this.state.selectedMonth || '').split('-').map(Number);
+    const now = new Date();
+    return y === (selY || now.getFullYear()) && m === (selM || (now.getMonth() + 1));
   },
 
   getClientBalance(clientId) {
@@ -170,12 +239,15 @@ const app = {
     let paymentsCount = 0;
     let sold = 0;
     let paid = 0;
+    let profitSum = 0;
     let lastPayDate = '';
 
     movs.forEach(m => {
       if (m.type === 'product') {
+        const val = Number(m.total || 0);
         productsCount += Number(m.qty || 1);
-        sold += Number(m.total || 0);
+        sold += val;
+        profitSum += Number(m.profit ?? val * 0.3);
       } else if (m.type === 'payment') {
         paymentsCount += 1;
         paid += Number(m.total || 0);
@@ -183,11 +255,14 @@ const app = {
       }
     });
 
+    const avgMargin = sold > 0 ? Math.min(1, Math.max(0, profitSum / sold)) : 0.3;
+
     return {
       productsCount,
       paymentsCount,
       sold,
       paid,
+      avgMargin,
       balance: Number((sold - paid).toFixed(2)),
       lastPayDate,
       movements: movs.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
@@ -199,6 +274,10 @@ const app = {
     document.querySelectorAll('.period-tab').forEach(tab => {
       tab.classList.toggle('active', tab.dataset.period === period);
     });
+    const monthBar = document.getElementById('month-filter-bar');
+    if (monthBar) {
+      monthBar.classList.toggle('hidden', period === 'all');
+    }
     this.renderKPIs();
   },
 
@@ -218,18 +297,46 @@ const app = {
       }
     });
 
+    // Calcula saldo a receber e lucro potencial embutido nos saldos em aberto
     let toReceive = 0;
+    let pendingProfit = 0;
+    let debtorsCount = 0;
+
     this.state.clients.forEach(c => {
-      const bal = this.getClientBalance(c.id).balance;
-      if (bal > 0) toReceive += bal;
+      const info = this.getClientBalance(c.id);
+      if (info.balance > 0) {
+        toReceive += info.balance;
+        pendingProfit += info.balance * info.avgMargin;
+        debtorsCount += 1;
+      }
     });
+
+    const projectedProfit = totalProfit + pendingProfit;
 
     document.getElementById('kpi-vendido').textContent = this.formatBRL(totalSold);
     document.getElementById('kpi-lucro').textContent = this.formatBRL(totalProfit);
     document.getElementById('kpi-recebido').textContent = this.formatBRL(totalReceived);
     document.getElementById('kpi-receber').textContent = this.formatBRL(toReceive);
 
-    const totalProductsCatalog = this.state.movements
+    const tagEl = document.getElementById('projection-period-tag');
+    const pendingEl = document.getElementById('proj-lucro-pendente');
+    const totalEl = document.getElementById('proj-lucro-total');
+    const noteEl = document.getElementById('projection-note');
+
+    if (tagEl) {
+      if (this.state.period === 'all') tagEl.textContent = 'Todos os períodos';
+      else if (this.state.period === 'year') tagEl.textContent = `Ano ${this.state.selectedMonth.slice(0, 4)}`;
+      else tagEl.textContent = this.formatMonthLabel(this.state.selectedMonth);
+    }
+    if (pendingEl) pendingEl.textContent = this.formatBRL(pendingProfit);
+    if (totalEl) totalEl.textContent = this.formatBRL(projectedProfit);
+    if (noteEl) {
+      noteEl.textContent = debtorsCount > 0
+        ? `Inclui margem estimada sobre ${this.formatBRL(toReceive)} em aberto (${debtorsCount} cliente(s)).`
+        : 'Sem saldos em aberto no momento; projeção igual ao lucro apurado.';
+    }
+
+    const totalProductsCatalog = filtered
       .filter(m => m.type === 'product')
       .reduce((acc, m) => acc + Number(m.qty || 1), 0);
 
@@ -737,7 +844,6 @@ const app = {
     const pageWidth = doc.internal.pageSize.getWidth();
     let y = 16;
 
-    // Cabeçalho com logoes.png (fallback para texto se falhar)
     if (logoData && logoData.dataUrl) {
       const maxW = 54;
       const maxH = 18;
