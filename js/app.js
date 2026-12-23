@@ -76,7 +76,7 @@ const app = {
     });
 
     const fab = document.getElementById('fab-btn');
-    const hideFabViews = ['add-payment', 'add-installment', 'add-product', 'add-client', 'extrato'];
+    const hideFabViews = ['add-payment', 'add-installment', 'add-product', 'add-client', 'extrato', 'stock'];
     fab.style.display = hideFabViews.includes(viewName) ? 'none' : 'flex';
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -95,8 +95,6 @@ const app = {
   handleFabClick() {
     if (this.state.view === 'client' && this.state.selectedClientId) {
       this.openModal('modal-quick-action');
-    } else if (this.state.view === 'stock') {
-      this.openModal('modal-add-stock');
     } else {
       this.navigate('add-client');
     }
