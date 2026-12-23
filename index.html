@@ -35,9 +35,24 @@
         </div>
 
         <div class="period-tabs">
-          <button class="period-tab active" data-period="month" onclick="app.setPeriod('month')">Mês Atual</button>
+          <button class="period-tab active" data-period="month" onclick="app.setPeriod('month')">Mês</button>
           <button class="period-tab" data-period="year" onclick="app.setPeriod('year')">Ano Atual</button>
           <button class="period-tab" data-period="all" onclick="app.setPeriod('all')">Todos</button>
+        </div>
+
+        <div class="month-filter-bar" id="month-filter-bar">
+          <label for="select-month" class="month-filter-label">
+            <i data-lucide="calendar"></i> Mês exibido
+          </label>
+          <div class="month-filter-controls">
+            <button type="button" class="month-step-btn" onclick="app.stepMonth(-1)" title="Mês anterior">
+              <i data-lucide="chevron-left"></i>
+            </button>
+            <select id="select-month" class="month-select" onchange="app.onMonthSelect(this.value)"></select>
+            <button type="button" class="month-step-btn" onclick="app.stepMonth(1)" title="Próximo mês">
+              <i data-lucide="chevron-right"></i>
+            </button>
+          </div>
         </div>
 
         <div class="kpi-grid">
@@ -57,6 +72,28 @@
             <span class="kpi-label"><i data-lucide="clock"></i> A Receber</span>
             <strong class="kpi-value" id="kpi-receber">R$ 0,00</strong>
           </div>
+        </div>
+
+        <div class="projection-card" id="projection-card">
+          <div class="projection-head">
+            <span class="projection-title">
+              <i data-lucide="sparkles"></i> Perspectiva &amp; Projeção de Lucros
+            </span>
+            <span class="projection-tag" id="projection-period-tag">Mês atual</span>
+          </div>
+          <div class="projection-metrics">
+            <div class="projection-item">
+              <span>Lucro a liberar (a receber)</span>
+              <strong id="proj-lucro-pendente">R$ 0,00</strong>
+            </div>
+            <div class="projection-item">
+              <span>Lucro projetado</span>
+              <strong id="proj-lucro-total" class="gold-highlight">R$ 0,00</strong>
+            </div>
+          </div>
+          <p class="projection-note" id="projection-note">
+            Calculado sobre vendas do recorte e margem média de clientes com saldo aberto.
+          </p>
         </div>
       </header>
 
