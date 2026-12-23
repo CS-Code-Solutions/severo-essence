@@ -749,17 +749,53 @@ const app = {
     this.navigate('extrato');
   },
 
-  _buildPdfWorker() {
-    const element = document.getElementById('extrato-sheet');
-    const opt = {
-      margin: [10, 10, 12, 10],
-      filename: this.state.lastExtratoFileName,
-      image: { type: 'jpeg', quality: 0.96 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#FFFFFF' },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'] }
-    };
-    return html2pdf().set(opt).from(element);
+  async _buildPdfBlob() {
+    const source = document.getElementById('extrato-sheet');
+    if (!source || !window.html2pdf) return null;
+
+    // Clona o extrato num container isolado com largura fixa de folha A4
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'fixed';
+    wrapper.style.left = '-9999px';
+    wrapper.style.top = '0';
+    wrapper.style.width = '720px';
+    wrapper.style.background = '#FFFFFF';
+    wrapper.style.padding = '20px';
+    wrapper.style.zIndex = '-1';
+
+    const clone = source.cloneNode(true);
+    clone.style.width = '100%';
+    clone.style.maxWidth = '100%';
+    clone.style.border = 'none';
+    clone.style.boxShadow = 'none';
+    clone.style.padding = '0';
+    clone.style.margin = '0';
+
+    wrapper.appendChild(clone);
+    document.body.appendChild(wrapper);
+
+    try {
+      const opt = {
+        margin: [10, 10, 12, 10],
+        filename: this.state.lastExtratoFileName,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#FFFFFF',
+          scrollX: 0,
+          scrollY: 0,
+          windowWidth: 760
+        },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] }
+      };
+
+      const blob = await html2pdf().set(opt).from(wrapper).outputPdf('blob');
+      return blob;
+    } finally {
+      document.body.removeChild(wrapper);
+    }
   },
 
   async downloadExtratoPDF() {
@@ -768,7 +804,15 @@ const app = {
       return;
     }
     this.toast('A gerar PDF...');
-    await this._buildPdfWorker().save();
+    const blob = await this._buildPdfBlob();
+    if (!blob) return;
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = this.state.lastExtratoFileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
     this.toast('PDF descarregado!');
   },
 
@@ -781,7 +825,9 @@ const app = {
 
     try {
       this.toast('A preparar PDF para partilha...');
-      const blob = await this._buildPdfWorker().outputPdf('blob');
+      const blob = await this._buildPdfBlob();
+      if (!blob) return;
+
       const file = new File([blob], this.state.lastExtratoFileName, { type: 'application/pdf' });
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
