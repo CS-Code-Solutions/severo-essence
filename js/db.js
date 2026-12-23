@@ -1,12 +1,11 @@
 /**
  * Camada de Dados Isolada — Severo Essence
  * Hoje: LocalStorage (funciona offline e sem configuração).
- * Futuro: Trocar os métodos internos para Firestore (coleções: clients, movements, stock).
+ * Futuro: Trocar os métodos internos para Firestore (coleções: severo_clients, severo_movements, severo_stock).
  */
 
 const STORAGE_KEY = 'severo_essence_db_v1';
 
-// Seed inicial alinhado às telas enviadas (Raquel R$ 249,80, Deivid haver R$ 0,20, Maico)
 const DEFAULT_SEED = {
   sellerName: 'Suzan Severo',
   brandName: 'Severo Essence',
@@ -138,9 +137,8 @@ const DEFAULT_SEED = {
 };
 
 const db = {
-  // Mude para 'firestore' quando plugar o SDK modular do Firebase
   driver: 'local',
-  firestoreRef: null, // ex.: { db, collection, doc, getDocs, addDoc, deleteDoc, setDoc }
+  firestoreRef: null,
 
   initFirestore(firestoreAdapter) {
     this.firestoreRef = firestoreAdapter;
@@ -170,7 +168,6 @@ const db = {
     return fresh;
   },
 
-  // --- CLIENTS ---
   async getClients() {
     if (this.driver === 'firestore' && this.firestoreRef) {
       const snap = await this.firestoreRef.getDocs(
@@ -210,7 +207,6 @@ const db = {
     this._writeLocal(data);
   },
 
-  // --- MOVEMENTS ---
   async getMovements() {
     if (this.driver === 'firestore' && this.firestoreRef) {
       const snap = await this.firestoreRef.getDocs(
@@ -222,7 +218,10 @@ const db = {
   },
 
   async addMovement(movement) {
-    const record = { ...movement, id: movement.id || 'mov-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) };
+    const record = {
+      ...movement,
+      id: movement.id || 'mov-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)
+    };
     if (this.driver === 'firestore' && this.firestoreRef) {
       await this.firestoreRef.setDoc(
         this.firestoreRef.doc(this.firestoreRef.db, 'severo_movements', record.id),
@@ -247,7 +246,6 @@ const db = {
     this._writeLocal(data);
   },
 
-  // --- STOCK ---
   async getStock() {
     if (this.driver === 'firestore' && this.firestoreRef) {
       const snap = await this.firestoreRef.getDocs(
@@ -261,27 +259,39 @@ const db = {
   async upsertStockItem(item) {
     const data = this._readLocal();
     const idx = data.stock.findIndex(s => s.name.toLowerCase() === item.name.toLowerCase());
+    let target;
+
     if (idx >= 0) {
-      data.stock[idx] = { ...data.stock[idx], ...item, qty: Math.max(0, (data.stock[idx].qty || 0) + (item.deltaQty || 0)) };
+      const currentQty = Number(data.stock[idx].qty || 0);
+      const nextQty = item.deltaQty
+        ? Math.max(0, currentQty + Number(item.deltaQty))
+        : Math.max(0, Number(item.qty ?? currentQty));
+      target = {
+        ...data.stock[idx],
+        ...item,
+        photo: item.photo || data.stock[idx].photo || '',
+        qty: nextQty
+      };
+      data.stock[idx] = target;
     } else {
-      data.stock.unshift({
+      target = {
         id: 'stk-' + Date.now(),
         name: item.name,
         price: item.price,
         profitPercent: item.profitPercent ?? 30,
-        qty: Math.max(0, item.qty ?? 1),
+        qty: Math.max(0, Number(item.qty ?? 1)),
         photo: item.photo || ''
-      });
+      };
+      data.stock.unshift(target);
     }
+
     this._writeLocal(data);
-    if (this.driver === 'firestore' && this.firestoreRef) {
-      const target = data.stock.find(s => s.name.toLowerCase() === item.name.toLowerCase());
-      if (target) {
-        await this.firestoreRef.setDoc(
-          this.firestoreRef.doc(this.firestoreRef.db, 'severo_stock', target.id),
-          target
-        );
-      }
+
+    if (this.driver === 'firestore' && this.firestoreRef && target) {
+      await this.firestoreRef.setDoc(
+        this.firestoreRef.doc(this.firestoreRef.db, 'severo_stock', target.id),
+        target
+      );
     }
   }
 };
