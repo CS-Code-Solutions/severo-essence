@@ -1,6 +1,6 @@
 /**
  * Aplicação Principal — Severo Essence Semijoias
- * Depende de: js/db.js e html2pdf.js
+ * Depende de: js/db.js, jspdf.umd.min.js e jspdf.plugin.autotable.min.js
  */
 
 const app = {
@@ -16,9 +16,7 @@ const app = {
     uploads: {
       prodImgData: '',
       stkImgData: ''
-    },
-    lastExtratoText: '',
-    lastExtratoFileName: 'Severo-Essence-Extrato.pdf'
+    }
   },
 
   safeIcons() {
@@ -92,7 +90,7 @@ const app = {
     });
 
     const fab = document.getElementById('fab-btn');
-    const hideFabViews = ['add-payment', 'add-installment', 'add-product', 'add-client', 'extrato', 'stock'];
+    const hideFabViews = ['add-payment', 'add-installment', 'add-product', 'add-client', 'stock'];
     fab.style.display = hideFabViews.includes(viewName) ? 'none' : 'flex';
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -701,156 +699,141 @@ const app = {
       periodLabel = `Período: ${this.formatDateBR(start)} até ${this.formatDateBR(end)}`;
     }
 
-    document.getElementById('ext-client-name').textContent = `Nome: ${client.name}`;
-    document.getElementById('ext-period-label').textContent = periodLabel;
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      this.toast('Biblioteca de PDF não carregada');
+      return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    let y = 18;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(62, 44, 28);
+    doc.text('SEVERO ESSENCE', pageWidth / 2, y, { align: 'center' });
+
+    y += 6;
+    doc.setFontSize(9);
+    doc.setTextColor(184, 147, 82);
+    doc.text('EXTRATO DE COMPRAS', pageWidth / 2, y, { align: 'center' });
+
+    y += 6;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(80, 70, 60);
+    doc.text('Gerado pelo vendedor(a) Suzan Severo', pageWidth / 2, y, { align: 'center' });
+
+    y += 5;
+    doc.text(periodLabel, pageWidth / 2, y, { align: 'center' });
+
+    y += 7;
+    doc.setDrawColor(232, 222, 200);
+    doc.line(14, y, pageWidth - 14, y);
+    y += 6;
+    doc.setFontSize(8);
+    doc.setTextColor(124, 106, 89);
+    doc.text('CLIENTE', pageWidth / 2, y, { align: 'center' });
+    y += 5;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(62, 44, 28);
+    doc.text(`Nome: ${client.name}`, pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    doc.line(14, y, pageWidth - 14, y);
 
     let balance = 0;
-    const tbody = document.getElementById('ext-tbody');
-    tbody.innerHTML = movs.map((m, idx) => {
+    const rows = movs.map((m, idx) => {
       const isPayment = m.type === 'payment';
       balance += isPayment ? -Number(m.total || 0) : Number(m.total || 0);
-      const qtyLabel = isPayment ? (m.installmentLabel || '1/1') : m.qty;
+      const qtyLabel = isPayment ? (m.installmentLabel || '1/1') : String(m.qty);
       const rowTotal = isPayment ? `- ${this.formatBRL(m.total)}` : this.formatBRL(m.total);
 
-      return `
-        <tr>
-          <td>${idx + 1}</td>
-          <td>${this.escapeHtml(m.title)}</td>
-          <td>${qtyLabel}</td>
-          <td>${this.formatBRL(m.unitPrice)}</td>
-          <td>${rowTotal}</td>
-          <td>${this.formatDateBR(m.date)}</td>
-        </tr>
-      `;
-    }).join('');
+      return [
+        String(idx + 1),
+        m.title || '',
+        qtyLabel,
+        this.formatBRL(m.unitPrice),
+        rowTotal,
+        this.formatDateBR(m.date)
+      ];
+    });
+
+    y += 8;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(62, 44, 28);
+    doc.text('Itens do Extrato', 14, y);
+
+    doc.autoTable({
+      startY: y + 3,
+      head: [['#', 'Descrição', 'Qtd./Parc.', 'Vlr. Unit./Parc.', 'Vlr. Total', 'Data']],
+      body: rows,
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 9,
+        cellPadding: 3,
+        textColor: [47, 36, 27],
+        lineColor: [232, 222, 200],
+        lineWidth: 0.2
+      },
+      headStyles: {
+        fillColor: [245, 236, 224],
+        textColor: [62, 44, 28],
+        fontStyle: 'bold'
+      },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        1: { cellWidth: 62 },
+        2: { cellWidth: 22, halign: 'center' },
+        3: { cellWidth: 30, halign: 'right' },
+        4: { cellWidth: 32, halign: 'right' },
+        5: { cellWidth: 26, halign: 'right' }
+      },
+      margin: { left: 14, right: 14 }
+    });
+
+    let finalY = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y + 10) + 10;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(47, 36, 27);
+    doc.text(`Total de itens no extrato: ${movs.length}`, 14, finalY);
+
+    finalY += 6;
+    doc.setDrawColor(200, 192, 180);
+    doc.line(14, finalY, pageWidth - 14, finalY);
+
+    finalY += 8;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(62, 44, 28);
+    doc.text('TOTAL A PAGAR:', pageWidth / 2 - 22, finalY, { align: 'right' });
+    doc.setTextColor(184, 74, 57);
+    doc.text(this.formatBRL(balance), pageWidth / 2 - 18, finalY, { align: 'left' });
+
+    finalY += 6;
+    doc.setDrawColor(200, 192, 180);
+    doc.line(14, finalY, pageWidth - 14, finalY);
 
     const generatedStr = new Date().toLocaleString('pt-BR');
-    const estimatedPages = Math.max(1, Math.ceil(movs.length / 18));
-
-    document.getElementById('ext-total-items').textContent = movs.length;
-    document.getElementById('ext-total-pay').textContent = this.formatBRL(balance);
-    document.getElementById('ext-generated-at').innerHTML =
-      `Relatório gerado em: ${generatedStr}<br />Severo Essence`;
-    document.getElementById('ext-bottom-left').innerHTML =
-      `Relatório gerado em: ${generatedStr}<br />Severo Essence`;
-    document.getElementById('ext-page-label').textContent = `Página 1 de ${estimatedPages}`;
+    const pageCount = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(124, 106, 89);
+      doc.text(`Relatório gerado em: ${generatedStr}  |  Severo Essence`, 14, 287);
+      doc.text(`Página ${i} de ${pageCount}`, pageWidth - 14, 287, { align: 'right' });
+    }
 
     const safeClient = client.name.replace(/[^a-zA-Z0-9_-]/g, '_');
-    this.state.lastExtratoFileName = `Extrato-${safeClient}.pdf`;
-
-    const lines = [
-      `*Severo Essence*`,
-      `Extrato de compras — *${client.name}*`,
-      `_${periodLabel}_`,
-      `*TOTAL A PAGAR: ${this.formatBRL(balance)}*`
-    ];
-    this.state.lastExtratoText = lines.join('\n');
-
-    this.navigate('extrato');
-  },
-
-  async _buildPdfBlob() {
-    const source = document.getElementById('extrato-sheet');
-    if (!source || !window.html2pdf) return null;
-
-    // Clona o extrato num container isolado com largura fixa de folha A4
-    const wrapper = document.createElement('div');
-    wrapper.style.position = 'fixed';
-    wrapper.style.left = '-9999px';
-    wrapper.style.top = '0';
-    wrapper.style.width = '720px';
-    wrapper.style.background = '#FFFFFF';
-    wrapper.style.padding = '20px';
-    wrapper.style.zIndex = '-1';
-
-    const clone = source.cloneNode(true);
-    clone.style.width = '100%';
-    clone.style.maxWidth = '100%';
-    clone.style.border = 'none';
-    clone.style.boxShadow = 'none';
-    clone.style.padding = '0';
-    clone.style.margin = '0';
-
-    wrapper.appendChild(clone);
-    document.body.appendChild(wrapper);
-
-    try {
-      const opt = {
-        margin: [10, 10, 12, 10],
-        filename: this.state.lastExtratoFileName,
-        image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: '#FFFFFF',
-          scrollX: 0,
-          scrollY: 0,
-          windowWidth: 760
-        },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'] }
-      };
-
-      const blob = await html2pdf().set(opt).from(wrapper).outputPdf('blob');
-      return blob;
-    } finally {
-      document.body.removeChild(wrapper);
-    }
-  },
-
-  async downloadExtratoPDF() {
-    if (!window.html2pdf) {
-      window.print();
-      return;
-    }
-    this.toast('A gerar PDF...');
-    const blob = await this._buildPdfBlob();
-    if (!blob) return;
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = this.state.lastExtratoFileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    this.toast('PDF descarregado!');
-  },
-
-  async shareExtratoPDF() {
-    if (!window.html2pdf) {
-      const text = encodeURIComponent(this.state.lastExtratoText || 'Extrato Severo Essence');
-      window.open(`https://wa.me/?text=${text}`, '_blank');
-      return;
-    }
-
-    try {
-      this.toast('A preparar PDF para partilha...');
-      const blob = await this._buildPdfBlob();
-      if (!blob) return;
-
-      const file = new File([blob], this.state.lastExtratoFileName, { type: 'application/pdf' });
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: this.state.lastExtratoFileName,
-          text: this.state.lastExtratoText,
-          files: [file]
-        });
-        return;
-      }
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = this.state.lastExtratoFileName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-
-      const text = encodeURIComponent(this.state.lastExtratoText);
-      window.open(`https://wa.me/?text=${text}`, '_blank');
-    } catch {
-      this.toast('Partilha cancelada');
-    }
+    const fileName = `Extrato-${safeClient}.pdf`;
+    doc.save(fileName);
+    this.toast('PDF baixado com sucesso!');
   },
 
   handleImageSelect(event, previewId, stateKey) {
