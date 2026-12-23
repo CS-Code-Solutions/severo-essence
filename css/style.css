@@ -102,7 +102,8 @@ body {
   gap: 6px;
 }
 
-.header-logo-img {
+.header-logo-img,
+.header-logo-sm {
   height: 68px;
   max-width: 280px;
   width: auto;
@@ -110,11 +111,6 @@ body {
   display: block;
   image-rendering: -webkit-optimize-contrast;
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.28));
-}
-
-.header-logo-sm {
-  height: 44px;
-  max-width: 210px;
 }
 
 .extrato-logo-img {
