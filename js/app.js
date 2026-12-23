@@ -112,6 +112,7 @@ const app = {
     if (!ym) return;
     this.state.selectedMonth = ym;
     this.renderKPIs();
+    this.renderClients();
   },
 
   stepMonth(delta) {
@@ -124,6 +125,7 @@ const app = {
       this.state.selectedMonth = options[nextIdx];
       select.value = this.state.selectedMonth;
       this.renderKPIs();
+      this.renderClients();
     } else {
       this.toast('Sem outros meses registrados nesse sentido');
     }
@@ -233,6 +235,13 @@ const app = {
     return y === (selY || now.getFullYear()) && m === (selM || (now.getMonth() + 1));
   },
 
+  hasMovementInPeriod(clientId) {
+    if (this.state.period === 'all') return true;
+    return this.state.movements.some(
+      m => m.clientId === clientId && this.matchesPeriod(m.date)
+    );
+  },
+
   getClientBalance(clientId) {
     const movs = this.state.movements.filter(m => m.clientId === clientId);
     let productsCount = 0;
@@ -279,6 +288,7 @@ const app = {
       monthBar.classList.toggle('hidden', period === 'all');
     }
     this.renderKPIs();
+    this.renderClients();
   },
 
   renderKPIs() {
@@ -340,7 +350,11 @@ const app = {
       .filter(m => m.type === 'product')
       .reduce((acc, m) => acc + Number(m.qty || 1), 0);
 
-    document.getElementById('count-clients').textContent = this.state.clients.length;
+    const visibleClientsCount = this.state.period === 'all'
+      ? this.state.clients.length
+      : this.state.clients.filter(c => this.hasMovementInPeriod(c.id)).length;
+
+    document.getElementById('count-clients').textContent = visibleClientsCount;
     document.getElementById('count-products').textContent = totalProductsCatalog;
   },
 
@@ -364,6 +378,7 @@ const app = {
 
     const now = new Date();
     const clients = this.state.clients.filter(c => {
+      if (!this.hasMovementInPeriod(c.id)) return false;
       if (query && !c.name.toLowerCase().includes(query)) return false;
       const bal = this.getClientBalance(c.id).balance;
       if (this.state.clientFilter === 'debtors') return bal > 0;
@@ -372,7 +387,12 @@ const app = {
     });
 
     if (!clients.length) {
-      listEl.innerHTML = `<div class="empty-state">Nenhum cliente encontrado.</div>`;
+      const emptyMsg = this.state.period === 'month'
+        ? `Nenhum cliente com movimentação em ${this.formatMonthLabel(this.state.selectedMonth)}.`
+        : this.state.period === 'year'
+          ? `Nenhum cliente com movimentação em ${this.state.selectedMonth.slice(0, 4)}.`
+          : 'Nenhum cliente encontrado.';
+      listEl.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
       return;
     }
 
