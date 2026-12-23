@@ -679,7 +679,32 @@ const app = {
     this.navigate('add-product');
   },
 
-  generateExtrato(mode) {
+  loadLogoDataUrl(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth || img.width;
+          canvas.height = img.naturalHeight || img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          resolve({
+            dataUrl: canvas.toDataURL('image/png'),
+            width: canvas.width,
+            height: canvas.height
+          });
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  },
+
+  async generateExtrato(mode) {
     const client = this.state.clients.find(c => c.id === this.state.selectedClientId);
     if (!client) return;
 
@@ -704,18 +729,32 @@ const app = {
       return;
     }
 
+    const logoData = await this.loadLogoDataUrl('logoes.png');
+
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
 
     const pageWidth = doc.internal.pageSize.getWidth();
-    let y = 18;
+    let y = 16;
+
+    // Cabeçalho com logoes.png (fallback para texto se falhar)
+    if (logoData && logoData.dataUrl) {
+      const maxW = 54;
+      const maxH = 18;
+      const ratio = Math.min(maxW / logoData.width, maxH / logoData.height);
+      const drawW = logoData.width * ratio;
+      const drawH = logoData.height * ratio;
+      doc.addImage(logoData.dataUrl, 'PNG', (pageWidth - drawW) / 2, y - 4, drawW, drawH);
+      y += drawH + 2;
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.setTextColor(62, 44, 28);
+      doc.text('SEVERO ESSENCE', pageWidth / 2, y, { align: 'center' });
+      y += 6;
+    }
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(18);
-    doc.setTextColor(62, 44, 28);
-    doc.text('SEVERO ESSENCE', pageWidth / 2, y, { align: 'center' });
-
-    y += 6;
     doc.setFontSize(9);
     doc.setTextColor(184, 147, 82);
     doc.text('EXTRATO DE COMPRAS', pageWidth / 2, y, { align: 'center' });
