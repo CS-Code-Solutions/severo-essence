@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Severo Essence | Gestão de Vendas</title>
 
+  <!-- Ícones da página (logo.png) -->
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -23,9 +27,8 @@
             <i data-lucide="home"></i>
           </button>
           <div class="header-brand">
-            <span class="header-subtitle">Bem-vinda(o),</span>
-            <h1 class="header-title">Suzan Severo</h1>
-            <span class="brand-tag">Severo Essence • Semijoias</span>
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img" />
+            <span class="header-subtitle">Bem-vinda(o), Suzan Severo</span>
           </div>
           <div style="width: 36px;"></div>
         </div>
@@ -87,7 +90,7 @@
             <i data-lucide="chevron-left"></i>
           </button>
           <div class="header-brand">
-            <h1 class="header-title">Movimentações</h1>
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
             <span class="header-subtitle gold-text" id="client-view-name">Cliente</span>
           </div>
           <button class="icon-btn" onclick="app.openModal('modal-extrato-tipo')" title="Gerar Extrato">
@@ -120,7 +123,10 @@
           <button class="icon-btn" onclick="app.backToClient()">
             <i data-lucide="arrow-left"></i>
           </button>
-          <h1 class="header-title">Adicionar Pagamento</h1>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Adicionar Pagamento</span>
+          </div>
           <div style="width: 36px;"></div>
         </div>
       </header>
@@ -152,7 +158,10 @@
           <button class="icon-btn" onclick="app.backToClient()">
             <i data-lucide="arrow-left"></i>
           </button>
-          <h1 class="header-title">Adicionar Parcelamento</h1>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Adicionar Parcelamento</span>
+          </div>
           <div style="width: 36px;"></div>
         </div>
       </header>
@@ -201,7 +210,10 @@
           <button class="icon-btn" onclick="app.backToClient()">
             <i data-lucide="arrow-left"></i>
           </button>
-          <h1 class="header-title">Adicionar Produto</h1>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Adicionar Produto</span>
+          </div>
           <div style="width: 36px;"></div>
         </div>
       </header>
@@ -296,7 +308,10 @@
           <button class="icon-btn" onclick="app.navigate('home')">
             <i data-lucide="arrow-left"></i>
           </button>
-          <h1 class="header-title">Adicionar Cliente</h1>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Adicionar Cliente</span>
+          </div>
           <div style="width: 36px;"></div>
         </div>
       </header>
@@ -370,7 +385,10 @@
           <button class="icon-btn" onclick="app.backToClient()">
             <i data-lucide="x"></i>
           </button>
-          <h1 class="header-title">Extrato de Compras</h1>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Extrato de Compras</span>
+          </div>
           <button class="icon-btn" onclick="window.print()" title="Imprimir / Salvar PDF">
             <i data-lucide="printer"></i>
           </button>
@@ -380,7 +398,7 @@
       <main class="content">
         <div class="extrato-sheet" id="extrato-sheet">
           <div class="extrato-header">
-            <h2>Severo Essence</h2>
+            <img src="logoes.png" alt="Severo Essence" class="extrato-logo-img" />
             <p class="extrato-sub">SEMIJOIAS • EXTRATO DE COMPRAS</p>
             <p>Gerado por <strong>Suzan Severo</strong></p>
             <p id="ext-period-label">Extrato Total</p>
@@ -432,7 +450,10 @@
           <button class="icon-btn" onclick="app.navigate('home')">
             <i data-lucide="home"></i>
           </button>
-          <h1 class="header-title">Estoque</h1>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Estoque</span>
+          </div>
           <div style="width: 36px;"></div>
         </div>
       </header>
