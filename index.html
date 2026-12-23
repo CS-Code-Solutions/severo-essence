@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -6,15 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Severo Essence | Gestão de Vendas</title>
 
-  <!-- Fontes Oficiais -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Ícones Lucide -->
   <script src="https://unpkg.com/lucide@latest"></script>
-
-  <!-- CSS Principal -->
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -35,14 +30,12 @@
           <div style="width: 36px;"></div>
         </div>
 
-        <!-- Seletor de Período -->
         <div class="period-tabs">
           <button class="period-tab active" data-period="month" onclick="app.setPeriod('month')">Mês Atual</button>
           <button class="period-tab" data-period="year" onclick="app.setPeriod('year')">Ano Atual</button>
           <button class="period-tab" data-period="all" onclick="app.setPeriod('all')">Todos</button>
         </div>
 
-        <!-- KPIs -->
         <div class="kpi-grid">
           <div class="kpi-card">
             <span class="kpi-label"><i data-lucide="trending-up"></i> Total Vendido</span>
@@ -64,7 +57,6 @@
       </header>
 
       <main class="content">
-        <!-- Busca -->
         <div class="search-bar">
           <div class="search-input-wrap">
             <i data-lucide="search" class="search-icon"></i>
@@ -78,13 +70,11 @@
           </button>
         </div>
 
-        <!-- Contadores -->
         <div class="pills-row">
           <div class="pill-badge">Clientes: <strong id="count-clients">0</strong></div>
           <div class="pill-badge">Produtos: <strong id="count-products">0</strong></div>
         </div>
 
-        <!-- Lista de Clientes -->
         <div id="clients-list" class="cards-list"></div>
       </main>
     </section>
@@ -299,7 +289,7 @@
       </main>
     </section>
 
-    <!-- ==================== TELA 6: ADICIONAR CLIENTE ==================== -->
+    <!-- ==================== TELA 6: ADICIONAR CLIENTE (SEM FOTO) ==================== -->
     <section id="view-add-client" class="view">
       <header class="header-curved header-compact">
         <div class="header-top">
@@ -313,23 +303,6 @@
 
       <main class="content">
         <form id="form-client" class="form-card" onsubmit="app.saveClient(event)">
-          <label class="field-title">Foto do cliente</label>
-          <div class="image-upload-row">
-            <div class="image-preview" id="cli-img-preview">
-              <i data-lucide="user"></i>
-            </div>
-            <div class="image-actions">
-              <label class="btn-outline">
-                <i data-lucide="images"></i> Galeria
-                <input type="file" accept="image/*" hidden onchange="app.handleImageSelect(event, 'cli-img-preview', 'cliImgData')" />
-              </label>
-              <label class="btn-outline">
-                <i data-lucide="camera"></i> Câmera
-                <input type="file" accept="image/*" capture="user" hidden onchange="app.handleImageSelect(event, 'cli-img-preview', 'cliImgData')" />
-              </label>
-            </div>
-          </div>
-
           <div class="form-group">
             <label>Nome do cliente *</label>
             <input type="text" id="cli-name" placeholder="Nome completo" required />
@@ -408,7 +381,7 @@
         <div class="extrato-sheet" id="extrato-sheet">
           <div class="extrato-header">
             <h2>Severo Essence</h2>
-            <p class="extrato-sub">SEMlJOIAS • EXTRATO DE COMPRAS</p>
+            <p class="extrato-sub">SEMIJOIAS • EXTRATO DE COMPRAS</p>
             <p>Gerado por <strong>Suzan Severo</strong></p>
             <p id="ext-period-label">Extrato Total</p>
             <div class="extrato-client-box">
@@ -452,7 +425,7 @@
       </main>
     </section>
 
-    <!-- ==================== TELA 8: ESTOQUE (ABA INFERIOR) ==================== -->
+    <!-- ==================== TELA 8: ESTOQUE (COM CADASTRO + FOTO) ==================== -->
     <section id="view-stock" class="view">
       <header class="header-curved header-compact">
         <div class="header-top">
@@ -464,7 +437,12 @@
         </div>
       </header>
       <main class="content">
-        <p class="muted-text" style="margin-bottom: 12px;">Catálogo rápido de peças vendidas recentemente e disponíveis para relançamento.</p>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+          <p class="muted-text" style="margin:0;">Catálogo rápido de peças vendidas recentemente e disponíveis para relançamento.</p>
+          <button type="button" class="btn-outline" style="white-space:nowrap;" onclick="app.openModal('modal-add-stock')">
+            <i data-lucide="plus"></i> Novo item
+          </button>
+        </div>
         <div id="stock-list" class="cards-list"></div>
       </main>
     </section>
@@ -489,6 +467,56 @@
         <i data-lucide="settings"></i>
       </button>
     </nav>
+
+    <!-- ==================== MODAL: NOVO PRODUTO NO ESTOQUE ==================== -->
+    <div class="modal-overlay" id="modal-add-stock" onclick="app.closeModalOnOverlay(event, 'modal-add-stock')">
+      <div class="modal-card" style="max-width:420px;max-height:88vh;overflow-y:auto;">
+        <h3>Adicionar ao Estoque</h3>
+        <form id="form-stock" onsubmit="app.saveStockItem(event)">
+          <label class="field-title">Imagem do produto</label>
+          <div class="image-upload-row">
+            <div class="image-preview" id="stk-img-preview">
+              <i data-lucide="image"></i>
+            </div>
+            <div class="image-actions">
+              <label class="btn-outline">
+                <i data-lucide="images"></i> Galeria
+                <input type="file" accept="image/*" hidden onchange="app.handleImageSelect(event, 'stk-img-preview', 'stkImgData')" />
+              </label>
+              <label class="btn-outline">
+                <i data-lucide="camera"></i> Câmera
+                <input type="file" accept="image/*" capture="environment" hidden onchange="app.handleImageSelect(event, 'stk-img-preview', 'stkImgData')" />
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Nome do produto *</label>
+            <input type="text" id="stk-name" placeholder="Ex: Brinco gota dourado" required />
+          </div>
+
+          <div class="form-group">
+            <label>Valor unitário (R$) *</label>
+            <input type="number" step="0.01" min="0.01" id="stk-price" placeholder="0,00" required />
+          </div>
+
+          <div class="form-group">
+            <label>Comissão / lucro (%)</label>
+            <input type="number" step="1" min="0" max="100" id="stk-percent" value="30" required />
+          </div>
+
+          <div class="form-group">
+            <label>Quantidade em estoque *</label>
+            <input type="number" step="1" min="1" id="stk-qty" value="1" required />
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn-outline" style="justify-content:center;" onclick="app.closeModal('modal-add-stock')">Cancelar</button>
+            <button type="submit" class="btn-primary">Salvar</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <!-- ==================== MODAL: AÇÃO RÁPIDA ==================== -->
     <div class="modal-overlay" id="modal-quick-action" onclick="app.closeModalOnOverlay(event, 'modal-quick-action')">
@@ -578,11 +606,9 @@
       </div>
     </div>
 
-    <!-- Toast de Notificação -->
     <div id="toast" class="toast"></div>
   </div>
 
-  <!-- Scripts (db.js primeiro para isolar o banco de dados) -->
   <script src="js/db.js"></script>
   <script src="js/app.js"></script>
 </body>
