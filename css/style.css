@@ -5,10 +5,10 @@
   --bg-soft: #F3ECE0;
   --bg-cream: #FDFBF7;
 
-  --brand-dark: #3E2C1C;       /* Marrom café sofisticado */
-  --brand-brown: #5C432E;      /* Bronze escuro */
-  --brand-gold: #B89352;       /* Dourado champagne */
-  --brand-gold-light: #DFC89D; /* Dourado claro */
+  --brand-dark: #3E2C1C;
+  --brand-brown: #5C432E;
+  --brand-gold: #B89352;
+  --brand-gold-light: #DFC89D;
   --brand-gold-soft: #F5ECE0;
 
   --text-main: #2F241B;
@@ -16,9 +16,9 @@
   --text-white: #FFFFFF;
 
   --danger-bg: #FDECEB;
-  --danger-text: #B84A39;      /* Terracota suave */
+  --danger-text: #B84A39;
   --success-bg: #EBF3EE;
-  --success-text: #3B7355;     /* Verde sálvia */
+  --success-text: #3B7355;
 
   --border: #E8DEC8;
   --radius-sm: 10px;
@@ -31,7 +31,6 @@
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-/* ==================== RESET & BASE ==================== */
 * {
   box-sizing: border-box;
   margin: 0;
@@ -59,7 +58,6 @@ body {
   box-shadow: 0 0 40px rgba(62, 44, 28, 0.12);
 }
 
-/* ==================== CONTROLE DE TELAS (SPA) ==================== */
 .view {
   display: none;
   animation: fadeIn 0.2s ease;
@@ -98,30 +96,39 @@ body {
 .header-brand {
   text-align: center;
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.header-logo-img {
+  height: 44px;
+  max-width: 190px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.header-logo-sm {
+  height: 32px;
+  max-width: 150px;
+}
+
+.extrato-logo-img {
+  height: 52px;
+  max-width: 210px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 6px;
 }
 
 .header-subtitle {
   display: block;
   font-size: 0.78rem;
-  opacity: 0.85;
+  opacity: 0.9;
   letter-spacing: 0.3px;
-}
-
-.header-title {
-  font-family: var(--font-serif);
-  font-size: 1.35rem;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  line-height: 1.2;
-}
-
-.brand-tag {
-  display: inline-block;
-  margin-top: 4px;
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 1.6px;
-  color: var(--brand-gold-light);
 }
 
 .gold-text {
@@ -140,6 +147,7 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .icon-btn i {
@@ -216,7 +224,6 @@ body {
   padding: 16px;
 }
 
-/* ==================== BUSCA E FILTROS ==================== */
 .search-bar {
   display: flex;
   gap: 8px;
@@ -282,7 +289,6 @@ body {
   border: 1px solid var(--border);
 }
 
-/* ==================== PILLS / CONTADORES ==================== */
 .pills-row {
   display: flex;
   gap: 8px;
@@ -304,7 +310,6 @@ body {
   font-weight: 700;
 }
 
-/* ==================== CARDS DE CLIENTES & MOVIMENTAÇÕES ==================== */
 .cards-list {
   display: flex;
   flex-direction: column;
@@ -409,7 +414,6 @@ body {
   color: var(--text-white);
 }
 
-/* ==================== RESUMO DO CLIENTE ==================== */
 .summary-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -455,7 +459,6 @@ body {
   color: var(--text-muted);
 }
 
-/* Card de Movimentação */
 .move-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -568,7 +571,6 @@ body {
   gap: 8px;
 }
 
-/* Upload de Imagem */
 .image-upload-row {
   display: flex;
   align-items: center;
@@ -622,7 +624,6 @@ body {
   height: 15px;
 }
 
-/* Radio & Stepper */
 .radio-row {
   display: flex;
   gap: 10px;
@@ -706,7 +707,6 @@ body {
   color: var(--brand-dark);
 }
 
-/* Botões Principais */
 .btn-primary {
   width: 100%;
   padding: 13px;
@@ -768,12 +768,6 @@ body {
 .extrato-header {
   text-align: center;
   margin-bottom: 12px;
-}
-
-.extrato-header h2 {
-  font-family: var(--font-serif);
-  color: var(--brand-dark);
-  font-size: 1.4rem;
 }
 
 .extrato-sub {
@@ -1037,7 +1031,6 @@ body {
   margin-top: 12px;
 }
 
-/* ==================== TOAST & UTILITÁRIOS ==================== */
 .muted-text {
   font-size: 0.8rem;
   color: var(--text-muted);
@@ -1073,7 +1066,6 @@ body {
   transform: translateX(-50%) translateY(0);
 }
 
-/* ==================== IMPRESSÃO ==================== */
 @media print {
   body { background: #FFFFFF; }
   .app-container { max-width: 100%; box-shadow: none; padding-bottom: 0; }
