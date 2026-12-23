@@ -1,812 +1,650 @@
-/**
- * Aplicação Principal — Severo Essence Semijoias
- * Depende de: js/db.js
- */
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Severo Essence | Gestão de Vendas</title>
 
-const app = {
-  state: {
-    view: 'home',
-    previousView: 'home',
-    period: 'month',
-    clientFilter: 'all',
-    selectedClientId: null,
-    clients: [],
-    movements: [],
-    stock: [],
-    uploads: {
-      prodImgData: '',
-      stkImgData: ''
-    },
-    lastExtratoText: ''
-  },
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
 
-  async init() {
-    this.setDefaultDates();
-    await this.refreshData();
-    this.renderAll();
-    if (window.lucide) lucide.createIcons();
-  },
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  setDefaultDates() {
-    const today = new Date().toISOString().split('T')[0];
-    ['pay-date', 'inst-date', 'prod-date', 'ext-date-end'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el && !el.value) el.value = today;
-    });
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-container">
 
-    const firstDay = new Date();
-    firstDay.setDate(1);
-    const startEl = document.getElementById('ext-date-start');
-    if (startEl && !startEl.value) startEl.value = firstDay.toISOString().split('T')[0];
-  },
+    <!-- ==================== TELA 1: HOME / RESUMO ==================== -->
+    <section id="view-home" class="view active">
+      <header class="header-curved">
+        <div class="header-top">
+          <button class="icon-btn" onclick="app.navigate('home')" title="Início">
+            <i data-lucide="home"></i>
+          </button>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img" />
+            <span class="header-subtitle">Bem-vinda(o), Suzan Severo</span>
+          </div>
+          <div style="width: 36px;"></div>
+        </div>
 
-  async refreshData() {
-    const [clients, movements, stock] = await Promise.all([
-      db.getClients(),
-      db.getMovements(),
-      db.getStock()
-    ]);
-    this.state.clients = clients;
-    this.state.movements = movements;
-    this.state.stock = stock;
-  },
+        <div class="period-tabs">
+          <button class="period-tab active" data-period="month" onclick="app.setPeriod('month')">Mês Atual</button>
+          <button class="period-tab" data-period="year" onclick="app.setPeriod('year')">Ano Atual</button>
+          <button class="period-tab" data-period="all" onclick="app.setPeriod('all')">Todos</button>
+        </div>
 
-  renderAll() {
-    this.renderKPIs();
-    this.renderClients();
-    this.renderStock();
-    if (this.state.selectedClientId) {
-      this.renderClientMovements(this.state.selectedClientId);
-    }
-    if (window.lucide) lucide.createIcons();
-  },
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label"><i data-lucide="trending-up"></i> Total Vendido</span>
+            <strong class="kpi-value" id="kpi-vendido">R$ 0,00</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label"><i data-lucide="badge-dollar-sign"></i> Lucro Total</span>
+            <strong class="kpi-value" id="kpi-lucro">R$ 0,00</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label"><i data-lucide="check-circle-2"></i> Recebido</span>
+            <strong class="kpi-value" id="kpi-recebido">R$ 0,00</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label"><i data-lucide="clock"></i> A Receber</span>
+            <strong class="kpi-value" id="kpi-receber">R$ 0,00</strong>
+          </div>
+        </div>
+      </header>
 
-  navigate(viewName) {
-    if (viewName !== this.state.view) {
-      this.state.previousView = this.state.view;
-    }
-    this.state.view = viewName;
+      <main class="content">
+        <div class="search-bar">
+          <div class="search-input-wrap">
+            <i data-lucide="search" class="search-icon"></i>
+            <input type="text" id="search-client" placeholder="Buscar cliente pelo nome..." oninput="app.renderClients()" />
+          </div>
+          <button class="btn-square btn-gold" onclick="app.startVoiceSearch('search-client')" title="Buscar por voz">
+            <i data-lucide="mic"></i>
+          </button>
+          <button class="btn-square btn-soft" onclick="app.cycleClientFilter()" id="btn-filter" title="Filtrar clientes">
+            <i data-lucide="sliders-horizontal"></i>
+          </button>
+        </div>
 
-    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-    const target = document.getElementById(`view-${viewName}`);
-    if (target) target.classList.add('active');
+        <div class="pills-row">
+          <div class="pill-badge">Clientes: <strong id="count-clients">0</strong></div>
+          <div class="pill-badge">Produtos: <strong id="count-products">0</strong></div>
+        </div>
 
-    document.querySelectorAll('.nav-item[data-target]').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.target === viewName);
-    });
+        <div id="clients-list" class="cards-list"></div>
+      </main>
+    </section>
 
-    const fab = document.getElementById('fab-btn');
-    const hideFabViews = ['add-payment', 'add-installment', 'add-product', 'add-client', 'extrato', 'stock'];
-    fab.style.display = hideFabViews.includes(viewName) ? 'none' : 'flex';
+    <!-- ==================== TELA 2: MOVIMENTAÇÕES DO CLIENTE ==================== -->
+    <section id="view-client" class="view">
+      <header class="header-curved header-compact">
+        <div class="header-top">
+          <button class="icon-btn" onclick="app.navigate('home')">
+            <i data-lucide="chevron-left"></i>
+          </button>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle gold-text" id="client-view-name">Cliente</span>
+          </div>
+          <button class="icon-btn" onclick="app.openModal('modal-extrato-tipo')" title="Gerar Extrato">
+            <i data-lucide="download"></i>
+          </button>
+        </div>
+      </header>
 
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (window.lucide) lucide.createIcons();
-  },
+      <main class="content">
+        <div class="summary-card">
+          <div class="pills-row">
+            <div class="pill-badge">Produtos: <strong id="client-count-products">0</strong></div>
+            <div class="pill-badge">Pagamentos: <strong id="client-count-payments">0</strong></div>
+          </div>
+          <div class="saldo-box" id="client-saldo-box">
+            <span class="saldo-label">Saldo Total</span>
+            <strong class="saldo-value" id="client-saldo-value">R$ 0,00</strong>
+            <span class="saldo-status" id="client-saldo-status">Sem pendências</span>
+          </div>
+        </div>
 
-  backToClient() {
-    if (this.state.selectedClientId) {
-      this.renderClientMovements(this.state.selectedClientId);
-      this.navigate('client');
-    } else {
-      this.navigate('home');
-    }
-  },
+        <div id="movements-list" class="cards-list"></div>
+      </main>
+    </section>
 
-  handleFabClick() {
-    if (this.state.view === 'client' && this.state.selectedClientId) {
-      this.openModal('modal-quick-action');
-    } else {
-      this.navigate('add-client');
-    }
-  },
+    <!-- ==================== TELA 3: ADICIONAR PAGAMENTO ==================== -->
+    <section id="view-add-payment" class="view">
+      <header class="header-curved header-compact">
+        <div class="header-top">
+          <button class="icon-btn" onclick="app.backToClient()">
+            <i data-lucide="arrow-left"></i>
+          </button>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Adicionar Pagamento</span>
+          </div>
+          <div style="width: 36px;"></div>
+        </div>
+      </header>
 
-  openModal(id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.add('open');
-    if (window.lucide) lucide.createIcons();
-  },
+      <main class="content">
+        <form id="form-payment" class="form-card" onsubmit="app.savePayment(event)">
+          <div class="form-group">
+            <label>Valor do pagamento *</label>
+            <input type="number" step="0.01" min="0.01" id="pay-value" placeholder="R$ 0,00" required />
+          </div>
+          <div class="form-group">
+            <label>Descrição</label>
+            <textarea id="pay-desc" maxlength="200" placeholder="Ex: PIX, dinheiro, entrada..." oninput="app.updateCounter(this, 'pay-desc-count', 200)"></textarea>
+            <span class="char-counter" id="pay-desc-count">0/200</span>
+          </div>
+          <div class="form-group">
+            <label>Data do pagamento</label>
+            <input type="date" id="pay-date" required />
+          </div>
+          <button type="submit" class="btn-primary">Criar Pagamento</button>
+        </form>
+      </main>
+    </section>
 
-  closeModal(id) {
-    const el = document.getElementById(id);
-    if (el) el.classList.remove('open');
-  },
+    <!-- ==================== TELA 4: ADICIONAR PARCELAMENTO ==================== -->
+    <section id="view-add-installment" class="view">
+      <header class="header-curved header-compact">
+        <div class="header-top">
+          <button class="icon-btn" onclick="app.backToClient()">
+            <i data-lucide="arrow-left"></i>
+          </button>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Adicionar Parcelamento</span>
+          </div>
+          <div style="width: 36px;"></div>
+        </div>
+      </header>
 
-  closeModalOnOverlay(event, id) {
-    if (event.target.id === id) this.closeModal(id);
-  },
+      <main class="content">
+        <form id="form-installment" class="form-card" onsubmit="app.saveInstallment(event)">
+          <div class="form-group">
+            <label>Valor total a ser parcelado *</label>
+            <input type="number" step="0.01" min="0.01" id="inst-total" placeholder="R$ 0,00" oninput="app.calcInstallmentPreview()" required />
+          </div>
+          <div class="form-group">
+            <label>Número de parcelas</label>
+            <select id="inst-count" onchange="app.calcInstallmentPreview()">
+              <option value="1">1 parcela (à vista)</option>
+              <option value="2">2 parcelas</option>
+              <option value="3">3 parcelas</option>
+              <option value="4">4 parcelas</option>
+              <option value="5">5 parcelas</option>
+              <option value="6">6 parcelas</option>
+              <option value="10">10 parcelas</option>
+              <option value="12">12 parcelas</option>
+            </select>
+          </div>
+          <div class="preview-box">
+            <span>Valor de cada parcela:</span>
+            <strong id="inst-preview-val">R$ 0,00</strong>
+          </div>
+          <div class="form-group">
+            <label>Descrição</label>
+            <textarea id="inst-desc" maxlength="200" placeholder="Descrição do parcelamento..." oninput="app.updateCounter(this, 'inst-desc-count', 200)"></textarea>
+            <span class="char-counter" id="inst-desc-count">0/200</span>
+          </div>
+          <div class="form-group">
+            <label>Data do primeiro vencimento</label>
+            <input type="date" id="inst-date" required />
+          </div>
+          <button type="submit" class="btn-primary">Criar Parcelamento</button>
+        </form>
+      </main>
+    </section>
 
-  openDatePeriodModal() {
-    this.closeModal('modal-extrato-tipo');
-    this.openModal('modal-extrato-periodo');
-  },
+    <!-- ==================== TELA 5: ADICIONAR PRODUTO ==================== -->
+    <section id="view-add-product" class="view">
+      <header class="header-curved header-compact">
+        <div class="header-top">
+          <button class="icon-btn" onclick="app.backToClient()">
+            <i data-lucide="arrow-left"></i>
+          </button>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Adicionar Produto</span>
+          </div>
+          <div style="width: 36px;"></div>
+        </div>
+      </header>
 
-  toast(msg) {
-    const el = document.getElementById('toast');
-    if (!el) return;
-    el.textContent = msg;
-    el.classList.add('show');
-    clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
-  },
-
-  formatBRL(value) {
-    return Number(value || 0).toLocaleString('pt-BR', {
-      style: 'currency',
-      currency: 'BRL'
-    });
-  },
-
-  formatDateBR(iso) {
-    if (!iso) return '—';
-    const [y, m, d] = iso.split('-');
-    return y && m && d ? `${d}/${m}/${y}` : iso;
-  },
-
-  matchesPeriod(dateIso) {
-    if (!dateIso || this.state.period === 'all') return true;
-    const now = new Date();
-    const [y, m] = dateIso.split('-').map(Number);
-    if (this.state.period === 'year') return y === now.getFullYear();
-    return y === now.getFullYear() && m === (now.getMonth() + 1);
-  },
-
-  getClientBalance(clientId) {
-    const movs = this.state.movements.filter(m => m.clientId === clientId);
-    let productsCount = 0;
-    let paymentsCount = 0;
-    let sold = 0;
-    let paid = 0;
-    let lastPayDate = '';
-
-    movs.forEach(m => {
-      if (m.type === 'product') {
-        productsCount += Number(m.qty || 1);
-        sold += Number(m.total || 0);
-      } else if (m.type === 'payment') {
-        paymentsCount += 1;
-        paid += Number(m.total || 0);
-        if (!lastPayDate || m.date > lastPayDate) lastPayDate = m.date;
-      }
-    });
-
-    return {
-      productsCount,
-      paymentsCount,
-      sold,
-      paid,
-      balance: Number((sold - paid).toFixed(2)),
-      lastPayDate,
-      movements: movs.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-    };
-  },
-
-  setPeriod(period) {
-    this.state.period = period;
-    document.querySelectorAll('.period-tab').forEach(tab => {
-      tab.classList.toggle('active', tab.dataset.period === period);
-    });
-    this.renderKPIs();
-  },
-
-  renderKPIs() {
-    const filtered = this.state.movements.filter(m => this.matchesPeriod(m.date));
-    let totalSold = 0;
-    let totalProfit = 0;
-    let totalReceived = 0;
-
-    filtered.forEach(m => {
-      if (m.type === 'product') {
-        const val = Number(m.total || 0);
-        totalSold += val;
-        totalProfit += Number(m.profit ?? val * 0.3);
-      } else if (m.type === 'payment') {
-        totalReceived += Number(m.total || 0);
-      }
-    });
-
-    let toReceive = 0;
-    this.state.clients.forEach(c => {
-      const bal = this.getClientBalance(c.id).balance;
-      if (bal > 0) toReceive += bal;
-    });
-
-    document.getElementById('kpi-vendido').textContent = this.formatBRL(totalSold);
-    document.getElementById('kpi-lucro').textContent = this.formatBRL(totalProfit);
-    document.getElementById('kpi-recebido').textContent = this.formatBRL(totalReceived);
-    document.getElementById('kpi-receber').textContent = this.formatBRL(toReceive);
-
-    const totalProductsCatalog = this.state.movements
-      .filter(m => m.type === 'product')
-      .reduce((acc, m) => acc + Number(m.qty || 1), 0);
-
-    document.getElementById('count-clients').textContent = this.state.clients.length;
-    document.getElementById('count-products').textContent = totalProductsCatalog;
-  },
-
-  cycleClientFilter() {
-    const order = ['all', 'debtors', 'credit'];
-    const labels = {
-      all: 'Filtro: Todos os clientes',
-      debtors: 'Filtro: Clientes devendo',
-      credit: 'Filtro: Clientes em haver / quitados'
-    };
-    const next = order[(order.indexOf(this.state.clientFilter) + 1) % order.length];
-    this.state.clientFilter = next;
-    this.renderClients();
-    this.toast(labels[next]);
-  },
-
-  renderClients() {
-    const query = (document.getElementById('search-client')?.value || '').trim().toLowerCase();
-    const listEl = document.getElementById('clients-list');
-    if (!listEl) return;
-
-    const now = new Date();
-    const clients = this.state.clients.filter(c => {
-      if (query && !c.name.toLowerCase().includes(query)) return false;
-      const bal = this.getClientBalance(c.id).balance;
-      if (this.state.clientFilter === 'debtors') return bal > 0;
-      if (this.state.clientFilter === 'credit') return bal <= 0;
-      return true;
-    });
-
-    if (!clients.length) {
-      listEl.innerHTML = `<div class="empty-state">Nenhum cliente encontrado.</div>`;
-      return;
-    }
-
-    listEl.innerHTML = clients.map(c => {
-      const info = this.getClientBalance(c.id);
-      const lastDate = info.lastPayDate || c.lastPaymentDate;
-      let daysText = 'Sem pgto';
-      if (lastDate) {
-        const diff = Math.max(0, Math.floor((now - new Date(lastDate + 'T12:00:00')) / 86400000));
-        daysText = `Últ. pgto ${diff}d`;
-      }
-
-      let balanceBadge = `<span class="badge badge-success">Quitado</span>`;
-      if (info.balance > 0) {
-        balanceBadge = `<span class="badge badge-danger">Devendo ${this.formatBRL(info.balance)}</span>`;
-      } else if (info.balance < 0) {
-        balanceBadge = `<span class="badge badge-success">Haver ${this.formatBRL(Math.abs(info.balance))}</span>`;
-      }
-
-      return `
-        <div class="client-card" onclick="app.openClient('${c.id}')">
-          <div class="avatar-box">${c.name.charAt(0).toUpperCase()}</div>
-          <div class="client-info">
-            <div class="client-name">${this.escapeHtml(c.name)}</div>
-            <div class="client-obs">${this.escapeHtml(c.notes || 'Sem observação')}</div>
-            <div class="badges-row">
-              ${balanceBadge}
-              <span class="badge badge-neutral">${daysText}</span>
+      <main class="content">
+        <form id="form-product" class="form-card" onsubmit="app.saveProduct(event)">
+          <label class="field-title">Imagem do produto</label>
+          <div class="image-upload-row">
+            <div class="image-preview" id="prod-img-preview">
+              <i data-lucide="image"></i>
+            </div>
+            <div class="image-actions">
+              <label class="btn-outline">
+                <i data-lucide="images"></i> Galeria
+                <input type="file" accept="image/*" hidden onchange="app.handleImageSelect(event, 'prod-img-preview', 'prodImgData')" />
+              </label>
+              <label class="btn-outline">
+                <i data-lucide="camera"></i> Câmera
+                <input type="file" accept="image/*" capture="environment" hidden onchange="app.handleImageSelect(event, 'prod-img-preview', 'prodImgData')" />
+              </label>
             </div>
           </div>
-          <i data-lucide="chevron-right" style="color: var(--text-muted);"></i>
-        </div>
-      `;
-    }).join('');
 
-    if (window.lucide) lucide.createIcons();
-  },
-
-  openClient(clientId) {
-    this.state.selectedClientId = clientId;
-    this.renderClientMovements(clientId);
-    this.navigate('client');
-  },
-
-  renderClientMovements(clientId) {
-    const client = this.state.clients.find(c => c.id === clientId);
-    if (!client) return;
-
-    const info = this.getClientBalance(clientId);
-    document.getElementById('client-view-name').textContent = client.name;
-    document.getElementById('client-count-products').textContent = info.productsCount;
-    document.getElementById('client-count-payments').textContent = info.paymentsCount;
-
-    const saldoBox = document.getElementById('client-saldo-box');
-    const saldoVal = document.getElementById('client-saldo-value');
-    const saldoStatus = document.getElementById('client-saldo-status');
-
-    saldoBox.classList.remove('haver', 'quitado');
-    if (info.balance > 0) {
-      saldoVal.textContent = this.formatBRL(info.balance);
-      saldoStatus.textContent = 'Cliente deve';
-    } else if (info.balance < 0) {
-      saldoBox.classList.add('haver');
-      saldoVal.textContent = this.formatBRL(Math.abs(info.balance));
-      saldoStatus.textContent = 'Crédito em haver com a cliente';
-    } else {
-      saldoBox.classList.add('quitado');
-      saldoVal.textContent = 'R$ 0,00';
-      saldoStatus.textContent = 'Conta quitada';
-    }
-
-    const listEl = document.getElementById('movements-list');
-    if (!info.movements.length) {
-      listEl.innerHTML = `<div class="empty-state">Nenhuma movimentação registrada. Toque em <strong>+</strong> para adicionar.</div>`;
-      return;
-    }
-
-    listEl.innerHTML = info.movements.map(m => {
-      if (m.type === 'payment') {
-        return `
-          <div class="move-card payment">
-            <div class="move-top">
-              <div class="avatar-box" style="width:42px;height:42px;background:var(--success-bg);color:var(--success-text);">
-                <i data-lucide="check-circle-2"></i>
-              </div>
-              <div>
-                <div class="move-title">${this.escapeHtml(m.title)} ${m.installmentLabel ? `(${m.installmentLabel})` : ''}</div>
-                <div class="move-date">${this.formatDateBR(m.date)} • ${this.escapeHtml(m.description || 'Pagamento')}</div>
-              </div>
-              <button class="btn-delete-move" onclick="app.removeMovement('${m.id}')" title="Excluir">
-                <i data-lucide="trash-2" style="width:16px;"></i>
+          <div class="form-group">
+            <label>Nome do produto *</label>
+            <div class="input-with-btn">
+              <input type="text" id="prod-name" placeholder="Ex: Trio de brincos 1900184" required />
+              <button type="button" class="btn-square btn-gold" onclick="app.startVoiceSearch('prod-name')">
+                <i data-lucide="mic"></i>
               </button>
             </div>
-            <div class="badges-row">
-              <span class="badge badge-success">Valor pago ${this.formatBRL(m.total)}</span>
+          </div>
+
+          <div class="form-group">
+            <label>Valor unitário (venda) *</label>
+            <input type="number" step="0.01" min="0.01" id="prod-price" placeholder="R$ 0,00" oninput="app.updateProfitPreview()" required />
+          </div>
+
+          <div class="form-group">
+            <label>Data da venda</label>
+            <input type="date" id="prod-date" required />
+          </div>
+
+          <label class="field-title">Tipo de cálculo de lucro</label>
+          <div class="radio-row">
+            <label class="radio-option">
+              <input type="radio" name="profit-type" value="percent" checked onchange="app.toggleProfitType()" />
+              <span>Porcentagem</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="profit-type" value="cost" onchange="app.toggleProfitType()" />
+              <span>Custo</span>
+            </label>
+          </div>
+
+          <div id="profit-percent-box" class="soft-box">
+            <div class="soft-box-header">
+              <span>Porcentagem de ganho / comissão</span>
+              <strong id="prod-percent-label">30%</strong>
+            </div>
+            <input type="range" id="prod-percent" min="0" max="100" value="30" oninput="app.updateProfitPreview()" />
+          </div>
+
+          <div id="profit-cost-box" class="soft-box" style="display: none;">
+            <label>Valor de custo unitário (R$)</label>
+            <input type="number" step="0.01" min="0" id="prod-cost" placeholder="R$ 0,00" oninput="app.updateProfitPreview()" />
+          </div>
+
+          <div class="soft-box">
+            <label class="field-title" style="margin-bottom: 8px; display: block;">Quantidade de produtos</label>
+            <div class="qty-stepper">
+              <button type="button" class="btn-qty" onclick="app.stepQty(-1)">−</button>
+              <input type="number" id="prod-qty" value="1" min="1" onchange="app.updateProfitPreview()" />
+              <button type="button" class="btn-qty" onclick="app.stepQty(1)">+</button>
             </div>
           </div>
-        `;
-      }
 
-      const commission = Number(m.profit ?? m.total * 0.3);
-      const pct = m.profitPercent ?? 30;
-      const thumb = m.photo
-        ? `<img src="${m.photo}" alt="${m.title}" />`
-        : `<i data-lucide="gem"></i>`;
+          <div class="preview-box">
+            <span>Total venda / Lucro estimado:</span>
+            <strong id="prod-total-preview">R$ 0,00 / R$ 0,00</strong>
+          </div>
 
-      return `
-        <div class="move-card">
-          <div class="move-top">
-            <div class="avatar-box" style="width:46px;height:46px;">${thumb}</div>
-            <div>
-              <div class="move-title">${this.escapeHtml(m.title)}</div>
-              <div class="move-date">${this.formatDateBR(m.date)}</div>
+          <button type="submit" class="btn-primary">Adicionar Produto</button>
+        </form>
+      </main>
+    </section>
+
+    <!-- ==================== TELA 6: ADICIONAR CLIENTE (SEM FOTO) ==================== -->
+    <section id="view-add-client" class="view">
+      <header class="header-curved header-compact">
+        <div class="header-top">
+          <button class="icon-btn" onclick="app.navigate('home')">
+            <i data-lucide="arrow-left"></i>
+          </button>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Adicionar Cliente</span>
+          </div>
+          <div style="width: 36px;"></div>
+        </div>
+      </header>
+
+      <main class="content">
+        <form id="form-client" class="form-card" onsubmit="app.saveClient(event)">
+          <div class="form-group">
+            <label>Nome do cliente *</label>
+            <input type="text" id="cli-name" placeholder="Nome completo" required />
+          </div>
+
+          <div class="form-group">
+            <label>Nível de pagador *</label>
+            <select id="cli-tier" required>
+              <option value="excelente">Excelente (em dia)</option>
+              <option value="bom">Bom pagador</option>
+              <option value="atencao">Atenção</option>
+            </select>
+          </div>
+
+          <button type="button" class="btn-toggle-extra" id="btn-toggle-extra" onclick="app.toggleClientExtra()">
+            <i data-lucide="chevron-down"></i> Quer adicionar mais detalhes?
+          </button>
+
+          <div id="client-extra-fields" style="display: none; margin-top: 12px;">
+            <div class="form-group">
+              <label>CPF/CNPJ</label>
+              <input type="text" id="cli-doc" placeholder="000.000.000-00" />
             </div>
-            <button class="btn-delete-move" onclick="app.removeMovement('${m.id}')" title="Excluir">
-              <i data-lucide="trash-2" style="width:16px;"></i>
-            </button>
+            <div class="form-group">
+              <label>Endereço</label>
+              <input type="text" id="cli-address" placeholder="Rua, número, bairro" />
+            </div>
+            <div class="form-group">
+              <label>WhatsApp</label>
+              <input type="tel" id="cli-phone" placeholder="(51) 99999-9999" />
+            </div>
+            <div class="form-group">
+              <label>Email</label>
+              <input type="email" id="cli-email" placeholder="cliente@email.com" />
+            </div>
+            <div class="form-group">
+              <label>Data de nascimento</label>
+              <input type="date" id="cli-birth" />
+            </div>
+            <div class="form-group">
+              <label>Sexo</label>
+              <select id="cli-gender">
+                <option value="">Selecionar...</option>
+                <option value="F">Feminino</option>
+                <option value="M">Masculino</option>
+                <option value="O">Outro</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Observações</label>
+              <textarea id="cli-notes" maxlength="500" placeholder="Preferências, horários, observações..." oninput="app.updateCounter(this, 'cli-notes-count', 500)"></textarea>
+              <span class="char-counter" id="cli-notes-count">0/500</span>
+            </div>
           </div>
-          <div class="badges-row">
-            <span class="badge badge-neutral">Qtd: ${m.qty}</span>
-            <span class="badge badge-neutral">Unit: ${this.formatBRL(m.unitPrice)}</span>
-            <span class="badge badge-gold">Total: ${this.formatBRL(m.total)}</span>
+
+          <button type="submit" class="btn-primary" style="margin-top: 16px;">Adicionar Cliente</button>
+        </form>
+      </main>
+    </section>
+
+    <!-- ==================== TELA 7: EXTRATO VISUAL & PDF ==================== -->
+    <section id="view-extrato" class="view">
+      <header class="header-curved header-compact no-print">
+        <div class="header-top">
+          <button class="icon-btn" onclick="app.backToClient()">
+            <i data-lucide="x"></i>
+          </button>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Extrato de Compras</span>
           </div>
-          <div class="move-commission">Ganho / Comissão (${pct}%): ${this.formatBRL(commission)}</div>
+          <button class="icon-btn" onclick="app.downloadExtratoPDF()" title="Baixar PDF">
+            <i data-lucide="file-down"></i>
+          </button>
         </div>
-      `;
-    }).join('');
+      </header>
 
-    if (window.lucide) lucide.createIcons();
-  },
+      <main class="content">
+        <div class="extrato-sheet" id="extrato-sheet">
+          <div class="extrato-header">
+            <img src="logoes.png" alt="Severo Essence" class="extrato-logo-img" />
+            <p class="extrato-sub">EXTRATO DE COMPRAS</p>
+            <p>Gerado pelo vendedor(a) <strong>Suzan Severo</strong></p>
+            <p id="ext-period-label">Extrato Total</p>
+            <div class="extrato-client-box">
+              <span>CLIENTE</span>
+              <strong id="ext-client-name">Nome: Cliente</strong>
+            </div>
+          </div>
 
-  async removeMovement(movementId) {
-    await db.deleteMovement(movementId);
-    await this.refreshData();
-    this.renderAll();
-    this.toast('Movimentação removida');
-  },
+          <div class="extrato-legend">
+            <strong>Legenda dos campos da tabela:</strong><br />
+            Qtd./Parc. = Quantidade do produto ou parcela (ex: 1/3) • Vlr. Unit./Parc. = Valor unitário ou da parcela.<br />
+            Descrições longas são quebradas em múltiplas linhas automaticamente.
+          </div>
 
-  async savePayment(e) {
-    e.preventDefault();
-    const clientId = this.state.selectedClientId;
-    if (!clientId) return;
+          <h4 class="extrato-section-title">Itens do Extrato</h4>
 
-    const value = Number(document.getElementById('pay-value').value);
-    const desc = document.getElementById('pay-desc').value.trim() || 'Pagamento único';
-    const date = document.getElementById('pay-date').value;
+          <table class="extrato-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Descrição</th>
+                <th>Qtd./Parc.</th>
+                <th>Vlr. Unit./Parc.</th>
+                <th>Vlr. Total</th>
+                <th>Data</th>
+              </tr>
+            </thead>
+            <tbody id="ext-tbody"></tbody>
+          </table>
 
-    await db.addMovement({
-      clientId,
-      type: 'payment',
-      title: 'Pagamento único',
-      installmentLabel: '1/1',
-      qty: 1,
-      unitPrice: value,
-      total: value,
-      date,
-      description: desc
-    });
-
-    await db.updateClient(clientId, { lastPaymentDate: date });
-    document.getElementById('form-payment').reset();
-    this.setDefaultDates();
-    await this.refreshData();
-    this.renderAll();
-    this.backToClient();
-    this.toast('Pagamento registrado!');
-  },
-
-  calcInstallmentPreview() {
-    const total = Number(document.getElementById('inst-total').value || 0);
-    const count = Number(document.getElementById('inst-count').value || 1);
-    document.getElementById('inst-preview-val').textContent = this.formatBRL(total / count);
-  },
-
-  async saveInstallment(e) {
-    e.preventDefault();
-    const clientId = this.state.selectedClientId;
-    if (!clientId) return;
-
-    const total = Number(document.getElementById('inst-total').value);
-    const count = Number(document.getElementById('inst-count').value);
-    const desc = document.getElementById('inst-desc').value.trim() || 'Parcelamento';
-    const baseDate = new Date(document.getElementById('inst-date').value + 'T12:00:00');
-    const unitVal = Number((total / count).toFixed(2));
-
-    for (let i = 0; i < count; i++) {
-      const d = new Date(baseDate);
-      d.setMonth(d.getMonth() + i);
-      const iso = d.toISOString().split('T')[0];
-
-      await db.addMovement({
-        clientId,
-        type: 'payment',
-        title: `Parcela ${desc}`,
-        installmentLabel: `${i + 1}/${count}`,
-        qty: 1,
-        unitPrice: unitVal,
-        total: unitVal,
-        date: iso,
-        description: `${desc} (${i + 1}/${count})`
-      });
-    }
-
-    document.getElementById('form-installment').reset();
-    this.calcInstallmentPreview();
-    this.setDefaultDates();
-    await this.refreshData();
-    this.renderAll();
-    this.backToClient();
-    this.toast(`${count} parcela(s) gerada(s)!`);
-  },
-
-  toggleProfitType() {
-    const type = document.querySelector('input[name="profit-type"]:checked').value;
-    document.getElementById('profit-percent-box').style.display = type === 'percent' ? 'block' : 'none';
-    document.getElementById('profit-cost-box').style.display = type === 'cost' ? 'block' : 'none';
-    this.updateProfitPreview();
-  },
-
-  stepQty(delta) {
-    const input = document.getElementById('prod-qty');
-    input.value = Math.max(1, Number(input.value || 1) + delta);
-    this.updateProfitPreview();
-  },
-
-  updateProfitPreview() {
-    const price = Number(document.getElementById('prod-price').value || 0);
-    const qty = Math.max(1, Number(document.getElementById('prod-qty').value || 1));
-    const type = document.querySelector('input[name="profit-type"]:checked').value;
-    const pct = Number(document.getElementById('prod-percent').value || 0);
-    document.getElementById('prod-percent-label').textContent = `${pct}%`;
-
-    const total = price * qty;
-    let profit = 0;
-
-    if (type === 'percent') {
-      profit = total * (pct / 100);
-    } else {
-      const costUnit = Number(document.getElementById('prod-cost').value || 0);
-      profit = Math.max(0, (price - costUnit) * qty);
-    }
-
-    document.getElementById('prod-total-preview').textContent =
-      `${this.formatBRL(total)} / ${this.formatBRL(profit)}`;
-  },
-
-  async saveProduct(e) {
-    e.preventDefault();
-    const clientId = this.state.selectedClientId;
-    if (!clientId) return;
-
-    const name = document.getElementById('prod-name').value.trim();
-    const price = Number(document.getElementById('prod-price').value);
-    const date = document.getElementById('prod-date').value;
-    const qty = Math.max(1, Number(document.getElementById('prod-qty').value || 1));
-    const type = document.querySelector('input[name="profit-type"]:checked').value;
-    const pct = Number(document.getElementById('prod-percent').value || 30);
-    const costUnit = Number(document.getElementById('prod-cost').value || 0);
-    const total = Number((price * qty).toFixed(2));
-    const profit = type === 'percent'
-      ? Number((total * (pct / 100)).toFixed(2))
-      : Number(Math.max(0, (price - costUnit) * qty).toFixed(2));
-
-    const photo = this.state.uploads.prodImgData || '';
-
-    await db.addMovement({
-      clientId,
-      type: 'product',
-      title: name,
-      qty,
-      unitPrice: price,
-      total,
-      profitPercent: type === 'percent' ? pct : Math.round((profit / (total || 1)) * 100),
-      profit,
-      date,
-      photo
-    });
-
-    await db.upsertStockItem({ name, price, profitPercent: pct, photo, deltaQty: -qty });
-
-    document.getElementById('form-product').reset();
-    this.state.uploads.prodImgData = '';
-    document.getElementById('prod-img-preview').innerHTML = `<i data-lucide="image"></i>`;
-    this.updateProfitPreview();
-    this.setDefaultDates();
-
-    await this.refreshData();
-    this.renderAll();
-    this.backToClient();
-    this.toast('Produto adicionado!');
-  },
-
-  toggleClientExtra() {
-    const box = document.getElementById('client-extra-fields');
-    const btn = document.getElementById('btn-toggle-extra');
-    const isOpen = box.style.display === 'block';
-    box.style.display = isOpen ? 'none' : 'block';
-    btn.innerHTML = isOpen
-      ? `<i data-lucide="chevron-down"></i> Quer adicionar mais detalhes?`
-      : `<i data-lucide="chevron-up"></i> Ocultar campos opcionais`;
-    if (window.lucide) lucide.createIcons();
-  },
-
-  async saveClient(e) {
-    e.preventDefault();
-    const name = document.getElementById('cli-name').value.trim();
-    const tier = document.getElementById('cli-tier').value;
-    const notes = document.getElementById('cli-notes').value.trim() || 'Sem observação';
-
-    const created = await db.addClient({
-      name,
-      tier,
-      photo: '',
-      notes,
-      lastPaymentDate: '',
-      extra: {
-        doc: document.getElementById('cli-doc').value.trim(),
-        address: document.getElementById('cli-address').value.trim(),
-        phone: document.getElementById('cli-phone').value.trim(),
-        email: document.getElementById('cli-email').value.trim(),
-        birth: document.getElementById('cli-birth').value,
-        gender: document.getElementById('cli-gender').value
-      }
-    });
-
-    document.getElementById('form-client').reset();
-
-    await this.refreshData();
-    this.renderAll();
-    this.openClient(created.id);
-    this.toast('Cliente cadastrado!');
-  },
-
-  async saveStockItem(e) {
-    e.preventDefault();
-    const name = document.getElementById('stk-name').value.trim();
-    const price = Number(document.getElementById('stk-price').value);
-    const profitPercent = Number(document.getElementById('stk-percent').value ?? 30);
-    const qty = Math.max(1, Number(document.getElementById('stk-qty').value || 1));
-    const photo = this.state.uploads.stkImgData || '';
-
-    await db.upsertStockItem({
-      name,
-      price,
-      profitPercent,
-      photo,
-      qty,
-      deltaQty: 0
-    });
-
-    document.getElementById('form-stock').reset();
-    document.getElementById('stk-percent').value = 30;
-    document.getElementById('stk-qty').value = 1;
-    this.state.uploads.stkImgData = '';
-    document.getElementById('stk-img-preview').innerHTML = `<i data-lucide="image"></i>`;
-
-    this.closeModal('modal-add-stock');
-    await this.refreshData();
-    this.renderStock();
-    if (window.lucide) lucide.createIcons();
-    this.toast('Produto adicionado ao estoque!');
-  },
-
-  renderStock() {
-    const listEl = document.getElementById('stock-list');
-    if (!listEl) return;
-
-    if (!this.state.stock.length) {
-      listEl.innerHTML = `<div class="empty-state">Nenhum item no estoque ainda.</div>`;
-      return;
-    }
-
-    listEl.innerHTML = this.state.stock.map(item => `
-      <div class="client-card" onclick="app.useStockItem('${item.id}')">
-        <div class="avatar-box">
-          ${item.photo ? `<img src="${item.photo}" alt="${item.name}" />` : `<i data-lucide="gem"></i>`}
-        </div>
-        <div class="client-info">
-          <div class="client-name">${this.escapeHtml(item.name)}</div>
-          <div class="client-obs">Unit: ${this.formatBRL(item.price)} • Comissão: ${item.profitPercent ?? 30}%</div>
-          <div class="badges-row">
-            <span class="badge badge-gold">Estoque: ${item.qty}</span>
+          <div class="extrato-footer">
+            <p class="extrato-count-line">Total de itens no extrato: <strong id="ext-total-items">0</strong></p>
+            <div class="extrato-total-divider"></div>
+            <div class="extrato-total-plain">
+              <span>TOTAL A PAGAR:</span>
+              <strong id="ext-total-pay">R$ 0,00</strong>
+            </div>
+            <div class="extrato-total-divider"></div>
+            <p class="extrato-meta" id="ext-generated-at"></p>
+            <div class="extrato-bottom-bar">
+              <span id="ext-bottom-left"></span>
+              <span id="ext-page-label">Página 1 de 1</span>
+            </div>
           </div>
         </div>
-        <i data-lucide="plus-circle" style="color: var(--brand-gold);"></i>
+
+        <div class="extrato-actions no-print">
+          <button class="btn-primary" onclick="app.downloadExtratoPDF()">
+            <i data-lucide="file-down"></i> Baixar PDF
+          </button>
+          <button class="btn-whatsapp" onclick="app.shareExtratoPDF()">
+            <i data-lucide="share-2"></i> Compartilhar PDF / WhatsApp
+          </button>
+        </div>
+      </main>
+    </section>
+
+    <!-- ==================== TELA 8: ESTOQUE (COM CADASTRO + FOTO) ==================== -->
+    <section id="view-stock" class="view">
+      <header class="header-curved header-compact">
+        <div class="header-top">
+          <button class="icon-btn" onclick="app.navigate('home')">
+            <i data-lucide="home"></i>
+          </button>
+          <div class="header-brand">
+            <img src="logoes.png" alt="Severo Essence" class="header-logo-img header-logo-sm" />
+            <span class="header-subtitle">Estoque</span>
+          </div>
+          <div style="width: 36px;"></div>
+        </div>
+      </header>
+      <main class="content">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+          <p class="muted-text" style="margin:0;">Catálogo rápido de peças vendidas recentemente e disponíveis para relançamento.</p>
+          <button type="button" class="btn-outline" style="white-space:nowrap;" onclick="app.openModal('modal-add-stock')">
+            <i data-lucide="plus"></i> Novo item
+          </button>
+        </div>
+        <div id="stock-list" class="cards-list"></div>
+      </main>
+    </section>
+
+    <!-- ==================== BOTÃO FLUTUANTE (FAB) ==================== -->
+    <button id="fab-btn" class="fab" onclick="app.handleFabClick()" title="Adicionar">
+      <i data-lucide="plus"></i>
+    </button>
+
+    <!-- ==================== BARRA INFERIOR ==================== -->
+    <nav class="bottom-nav no-print" id="bottom-nav">
+      <button class="nav-item active" data-target="home" onclick="app.navigate('home')">
+        <i data-lucide="home"></i>
+      </button>
+      <button class="nav-item" onclick="app.handleFabClick()" title="Ação Rápida">
+        <i data-lucide="sparkles"></i>
+      </button>
+      <button class="nav-item" data-target="stock" onclick="app.navigate('stock')">
+        <i data-lucide="package"></i>
+      </button>
+      <button class="nav-item" onclick="app.openModal('modal-config')" title="Configurações">
+        <i data-lucide="settings"></i>
+      </button>
+    </nav>
+
+    <!-- ==================== MODAL: NOVO PRODUTO NO ESTOQUE ==================== -->
+    <div class="modal-overlay" id="modal-add-stock" onclick="app.closeModalOnOverlay(event, 'modal-add-stock')">
+      <div class="modal-card" style="max-width:420px;max-height:88vh;overflow-y:auto;">
+        <h3>Adicionar ao Estoque</h3>
+        <form id="form-stock" onsubmit="app.saveStockItem(event)">
+          <label class="field-title">Imagem do produto</label>
+          <div class="image-upload-row">
+            <div class="image-preview" id="stk-img-preview">
+              <i data-lucide="image"></i>
+            </div>
+            <div class="image-actions">
+              <label class="btn-outline">
+                <i data-lucide="images"></i> Galeria
+                <input type="file" accept="image/*" hidden onchange="app.handleImageSelect(event, 'stk-img-preview', 'stkImgData')" />
+              </label>
+              <label class="btn-outline">
+                <i data-lucide="camera"></i> Câmera
+                <input type="file" accept="image/*" capture="environment" hidden onchange="app.handleImageSelect(event, 'stk-img-preview', 'stkImgData')" />
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Nome do produto *</label>
+            <input type="text" id="stk-name" placeholder="Ex: Brinco gota dourado" required />
+          </div>
+
+          <div class="form-group">
+            <label>Valor unitário (R$) *</label>
+            <input type="number" step="0.01" min="0.01" id="stk-price" placeholder="0,00" required />
+          </div>
+
+          <div class="form-group">
+            <label>Comissão / lucro (%)</label>
+            <input type="number" step="1" min="0" max="100" id="stk-percent" value="30" required />
+          </div>
+
+          <div class="form-group">
+            <label>Quantidade em estoque *</label>
+            <input type="number" step="1" min="1" id="stk-qty" value="1" required />
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn-outline" style="justify-content:center;" onclick="app.closeModal('modal-add-stock')">Cancelar</button>
+            <button type="submit" class="btn-primary">Salvar</button>
+          </div>
+        </form>
       </div>
-    `).join('');
+    </div>
 
-    if (window.lucide) lucide.createIcons();
-  },
+    <!-- ==================== MODAL: AÇÃO RÁPIDA ==================== -->
+    <div class="modal-overlay" id="modal-quick-action" onclick="app.closeModalOnOverlay(event, 'modal-quick-action')">
+      <div class="modal-card">
+        <div class="modal-icon-top"><i data-lucide="store"></i></div>
+        <h3>O que você gostaria de fazer?</h3>
 
-  useStockItem(stockId) {
-    const item = this.state.stock.find(s => s.id === stockId);
-    if (!item) return;
+        <p class="modal-section-title">Pagamentos</p>
+        <div class="modal-grid">
+          <button class="action-tile" onclick="app.closeModal('modal-quick-action'); app.navigate('add-payment')">
+            <i data-lucide="credit-card"></i>
+            <span>Novo Pagamento</span>
+          </button>
+          <button class="action-tile" onclick="app.closeModal('modal-quick-action'); app.navigate('add-installment')">
+            <i data-lucide="calendar-range"></i>
+            <span>Nova Parcela</span>
+          </button>
+        </div>
 
-    if (!this.state.selectedClientId) {
-      this.toast('Abra um cliente primeiro para lançar do estoque');
-      this.navigate('home');
-      return;
-    }
+        <div class="modal-divider"><span>ou</span></div>
 
-    document.getElementById('prod-name').value = item.name;
-    document.getElementById('prod-price').value = item.price;
-    document.getElementById('prod-percent').value = item.profitPercent ?? 30;
-    document.getElementById('prod-qty').value = 1;
-    if (item.photo) {
-      this.state.uploads.prodImgData = item.photo;
-      document.getElementById('prod-img-preview').innerHTML = `<img src="${item.photo}" alt="${item.name}" />`;
-    }
-    this.updateProfitPreview();
-    this.navigate('add-product');
-  },
+        <p class="modal-section-title">Produtos</p>
+        <div class="modal-grid">
+          <button class="action-tile" onclick="app.closeModal('modal-quick-action'); app.navigate('stock')">
+            <i data-lucide="archive"></i>
+            <span>Do Estoque</span>
+          </button>
+          <button class="action-tile" onclick="app.closeModal('modal-quick-action'); app.navigate('add-product')">
+            <i data-lucide="plus-square"></i>
+            <span>Novo Produto</span>
+          </button>
+        </div>
+      </div>
+    </div>
 
-  generateExtrato(mode) {
-    const client = this.state.clients.find(c => c.id === this.state.selectedClientId);
-    if (!client) return;
+    <!-- ==================== MODAL: TIPO DE EXTRATO ==================== -->
+    <div class="modal-overlay" id="modal-extrato-tipo" onclick="app.closeModalOnOverlay(event, 'modal-extrato-tipo')">
+      <div class="modal-card">
+        <h3 style="text-align: left; margin-bottom: 14px;">Tipo de Extrato</h3>
+        <button class="extrato-opt" onclick="app.generateExtrato('total')">
+          <div class="extrato-opt-icon"><i data-lucide="file-text"></i></div>
+          <div class="extrato-opt-text">
+            <strong>Gerar extrato total</strong>
+            <span>Gera o extrato completo</span>
+          </div>
+          <i data-lucide="chevron-right"></i>
+        </button>
+        <button class="extrato-opt" onclick="app.openDatePeriodModal()">
+          <div class="extrato-opt-icon"><i data-lucide="calendar-days"></i></div>
+          <div class="extrato-opt-text">
+            <strong>Definir uma data</strong>
+            <span>Escolha um período específico</span>
+          </div>
+          <i data-lucide="chevron-right"></i>
+        </button>
+      </div>
+    </div>
 
-    this.closeModal('modal-extrato-tipo');
-    this.closeModal('modal-extrato-periodo');
+    <!-- ==================== MODAL: PERÍODO DO EXTRATO ==================== -->
+    <div class="modal-overlay" id="modal-extrato-periodo" onclick="app.closeModalOnOverlay(event, 'modal-extrato-periodo')">
+      <div class="modal-card">
+        <h3>Selecionar Período</h3>
+        <div class="form-group" style="margin-top: 12px;">
+          <label>Data inicial</label>
+          <input type="date" id="ext-date-start" />
+        </div>
+        <div class="form-group">
+          <label>Data final</label>
+          <input type="date" id="ext-date-end" />
+        </div>
+        <div class="modal-actions">
+          <button class="btn-outline" onclick="app.closeModal('modal-extrato-periodo')">Cancelar</button>
+          <button class="btn-primary" onclick="app.generateExtrato('period')">Confirmar</button>
+        </div>
+      </div>
+    </div>
 
-    let movs = this.state.movements
-      .filter(m => m.clientId === client.id)
-      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    <!-- ==================== MODAL: CONFIGURAÇÕES ==================== -->
+    <div class="modal-overlay" id="modal-config" onclick="app.closeModalOnOverlay(event, 'modal-config')">
+      <div class="modal-card">
+        <h3>Severo Essence</h3>
+        <p class="muted-text" style="text-align: center; margin-bottom: 14px;">Dados salvos localmente (pronto para migrar ao Firestore).</p>
+        <button class="btn-outline" style="width: 100%; justify-content: center; margin-bottom: 10px;" onclick="app.resetDemoData()">
+          <i data-lucide="rotate-ccw"></i> Restaurar dados de exemplo
+        </button>
+        <button class="btn-primary" onclick="app.closeModal('modal-config')">Fechar</button>
+      </div>
+    </div>
 
-    let periodLabel = 'Extrato Total';
-    if (mode === 'period') {
-      const start = document.getElementById('ext-date-start').value;
-      const end = document.getElementById('ext-date-end').value;
-      if (start) movs = movs.filter(m => m.date >= start);
-      if (end) movs = movs.filter(m => m.date <= end);
-      periodLabel = `Período: ${this.formatDateBR(start)} até ${this.formatDateBR(end)}`;
-    }
+    <div id="toast" class="toast"></div>
+  </div>
 
-    document.getElementById('ext-client-name').textContent = client.name;
-    document.getElementById('ext-period-label').textContent = periodLabel;
-
-    let balance = 0;
-    const tbody = document.getElementById('ext-tbody');
-    tbody.innerHTML = movs.map((m, idx) => {
-      const isPayment = m.type === 'payment';
-      balance += isPayment ? -Number(m.total || 0) : Number(m.total || 0);
-      const qtyLabel = isPayment ? (m.installmentLabel || '1/1') : m.qty;
-      const rowTotal = isPayment ? `- ${this.formatBRL(m.total)}` : this.formatBRL(m.total);
-
-      return `
-        <tr>
-          <td>${idx + 1}</td>
-          <td>${this.escapeHtml(m.title)}</td>
-          <td>${qtyLabel}</td>
-          <td>${this.formatBRL(m.unitPrice)}</td>
-          <td>${rowTotal}</td>
-          <td>${this.formatDateBR(m.date)}</td>
-        </tr>
-      `;
-    }).join('');
-
-    document.getElementById('ext-total-items').textContent = movs.length;
-    document.getElementById('ext-total-pay').textContent = this.formatBRL(balance);
-    document.getElementById('ext-generated-at').textContent =
-      `Relatório gerado em ${new Date().toLocaleString('pt-BR')} • Severo Essence`;
-
-    const lines = [
-      `*Severo Essence Semijoias*`,
-      `Extrato de compras — *${client.name}*`,
-      `_${periodLabel}_`,
-      ``
-    ];
-    movs.forEach((m, i) => {
-      const sign = m.type === 'payment' ? 'Pago' : 'Item';
-      lines.push(`${i + 1}. [${sign}] ${m.title} — ${this.formatBRL(m.total)} (${this.formatDateBR(m.date)})`);
-    });
-    lines.push(``, `*TOTAL A PAGAR: ${this.formatBRL(balance)}*`);
-    this.state.lastExtratoText = lines.join('\n');
-
-    this.navigate('extrato');
-  },
-
-  shareWhatsApp() {
-    const text = encodeURIComponent(this.state.lastExtratoText || 'Extrato Severo Essence');
-    window.open(`https://wa.me/?text=${text}`, '_blank');
-  },
-
-  handleImageSelect(event, previewId, stateKey) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxSide = 480;
-        let { width, height } = img;
-        if (width > height && width > maxSide) {
-          height = (height * maxSide) / width;
-          width = maxSide;
-        } else if (height > maxSide) {
-          width = (width * maxSide) / height;
-          height = maxSide;
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.72);
-
-        this.state.uploads[stateKey] = compressed;
-        document.getElementById(previewId).innerHTML = `<img src="${compressed}" alt="Preview" />`;
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  },
-
-  startVoiceSearch(inputId) {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      this.toast('Busca por voz não suportada neste navegador');
-      return;
-    }
-    const rec = new SpeechRecognition();
-    rec.lang = 'pt-BR';
-    rec.onresult = (e) => {
-      const transcript = e.results[0][0].transcript;
-      const el = document.getElementById(inputId);
-      if (el) {
-        el.value = transcript;
-        el.dispatchEvent(new Event('input'));
-      }
-    };
-    rec.start();
-    this.toast('Ouvindo...');
-  },
-
-  updateCounter(el, counterId, max) {
-    document.getElementById(counterId).textContent = `${el.value.length}/${max}`;
-  },
-
-  resetDemoData() {
-    db.resetSeed();
-    this.closeModal('modal-config');
-    this.refreshData().then(() => {
-      this.renderAll();
-      this.navigate('home');
-      this.toast('Dados de exemplo restaurados!');
-    });
-  },
-
-  escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-};
-
-document.addEventListener('DOMContentLoaded', () => app.init());
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
