@@ -351,11 +351,7 @@ const app = {
       .filter(m => m.type === 'product')
       .reduce((acc, m) => acc + Number(m.qty || 1), 0);
 
-    const visibleClientsCount = this.state.period === 'all'
-      ? this.state.clients.length
-      : this.state.clients.filter(c => this.hasMovementInPeriod(c.id)).length;
-
-    document.getElementById('count-clients').textContent = visibleClientsCount;
+    document.getElementById('count-clients').textContent = this.state.clients.length;
     document.getElementById('count-products').textContent = totalProductsCatalog;
   },
 
@@ -379,8 +375,7 @@ const app = {
 
     const now = new Date();
     const clients = this.state.clients.filter(c => {
-      if (!this.hasMovementInPeriod(c.id)) return false;
-      if (query && !c.name.toLowerCase().includes(query)) return false;
+      if (query && !(c.name || '').toLowerCase().includes(query)) return false;
       const bal = this.getClientBalance(c.id).balance;
       if (this.state.clientFilter === 'debtors') return bal > 0;
       if (this.state.clientFilter === 'credit') return bal <= 0;
@@ -388,12 +383,7 @@ const app = {
     });
 
     if (!clients.length) {
-      const emptyMsg = this.state.period === 'month'
-        ? `Nenhum cliente com movimentação em ${this.formatMonthLabel(this.state.selectedMonth)}.`
-        : this.state.period === 'year'
-          ? `Nenhum cliente com movimentação em ${this.state.selectedMonth.slice(0, 4)}.`
-          : 'Nenhum cliente encontrado.';
-      listEl.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
+      listEl.innerHTML = `<div class="empty-state">Nenhum cliente encontrado.</div>`;
       return;
     }
 
@@ -415,7 +405,7 @@ const app = {
 
       return `
         <div class="client-card" onclick="app.openClient('${c.id}')">
-          <div class="avatar-box">${c.name.charAt(0).toUpperCase()}</div>
+          <div class="avatar-box">${(c.name || '?').charAt(0).toUpperCase()}</div>
           <div class="client-info">
             <div class="client-name">${this.escapeHtml(c.name)}</div>
             <div class="client-obs">${this.escapeHtml(c.notes || 'Sem observação')}</div>
