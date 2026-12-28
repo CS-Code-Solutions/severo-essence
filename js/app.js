@@ -40,7 +40,7 @@ const app = {
       await this.refreshData();
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
-      this.toast('Erro ao carregar dados locais');
+      this.toast('Erro ao carregar dados do Firestore');
     }
     this.populateMonthSelector();
     this.renderAll();
@@ -66,9 +66,9 @@ const app = {
       db.getMovements(),
       db.getStock()
     ]);
-    this.state.clients = clients;
-    this.state.movements = movements;
-    this.state.stock = stock;
+    this.state.clients = Array.isArray(clients) ? clients : [];
+    this.state.movements = Array.isArray(movements) ? movements : [];
+    this.state.stock = Array.isArray(stock) ? stock : [];
   },
 
   formatMonthLabel(ym) {
@@ -160,7 +160,7 @@ const app = {
 
     const fab = document.getElementById('fab-btn');
     const hideFabViews = ['add-payment', 'add-installment', 'add-product', 'add-client', 'stock'];
-    fab.style.display = hideFabViews.includes(viewName) ? 'none' : 'flex';
+    if (fab) fab.style.display = hideFabViews.includes(viewName) ? 'none' : 'flex';
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
     this.safeIcons();
@@ -497,7 +497,7 @@ const app = {
       const commission = Number(m.profit ?? m.total * 0.3);
       const pct = m.profitPercent ?? 30;
       const thumb = m.photo
-        ? `<img src="${m.photo}" alt="${m.title}" />`
+        ? `<img src="${m.photo}" alt="${this.escapeHtml(m.title)}" />`
         : `<i data-lucide="gem"></i>`;
 
       return `
@@ -587,24 +587,33 @@ const app = {
       photo
     };
 
-    if (typeof db.updateMovement === 'function') {
-      await db.updateMovement(id, patch);
-    } else {
-      Object.assign(existing, patch);
-      if (typeof db.saveMovements === 'function') await db.saveMovements(this.state.movements);
+    try {
+      if (typeof db.updateMovement === 'function') {
+        await db.updateMovement(id, patch);
+      } else {
+        Object.assign(existing, patch);
+        if (typeof db.saveMovements === 'function') await db.saveMovements(this.state.movements);
+      }
+      this.closeModal('modal-edit-movement');
+      await this.refreshData();
+      this.renderAll();
+      this.toast('Produto atualizado!');
+    } catch (err) {
+      console.error('Erro ao editar produto:', err);
+      this.toast('Não foi possível salvar a alteração');
     }
-
-    this.closeModal('modal-edit-movement');
-    await this.refreshData();
-    this.renderAll();
-    this.toast('Produto atualizado!');
   },
 
   async removeMovement(movementId) {
-    await db.deleteMovement(movementId);
-    await this.refreshData();
-    this.renderAll();
-    this.toast('Movimentação removida');
+    try {
+      await db.deleteMovement(movementId);
+      await this.refreshData();
+      this.renderAll();
+      this.toast('Movimentação removida');
+    } catch (err) {
+      console.error('Erro ao excluir movimentação:', err);
+      this.toast('Não foi possível excluir');
+    }
   },
 
   async savePayment(e) {
@@ -616,25 +625,30 @@ const app = {
     const desc = document.getElementById('pay-desc').value.trim() || 'Pagamento único';
     const date = document.getElementById('pay-date').value;
 
-    await db.addMovement({
-      clientId,
-      type: 'payment',
-      title: 'Pagamento único',
-      installmentLabel: '1/1',
-      qty: 1,
-      unitPrice: value,
-      total: value,
-      date,
-      description: desc
-    });
+    try {
+      await db.addMovement({
+        clientId,
+        type: 'payment',
+        title: 'Pagamento único',
+        installmentLabel: '1/1',
+        qty: 1,
+        unitPrice: value,
+        total: value,
+        date,
+        description: desc
+      });
 
-    await db.updateClient(clientId, { lastPaymentDate: date });
-    document.getElementById('form-payment').reset();
-    this.setDefaultDates();
-    await this.refreshData();
-    this.renderAll();
-    this.backToClient();
-    this.toast('Pagamento registrado!');
+      await db.updateClient(clientId, { lastPaymentDate: date });
+      document.getElementById('form-payment').reset();
+      this.setDefaultDates();
+      await this.refreshData();
+      this.renderAll();
+      this.backToClient();
+      this.toast('Pagamento registrado!');
+    } catch (err) {
+      console.error('Erro ao registrar pagamento:', err);
+      this.toast('Erro ao salvar pagamento');
+    }
   },
 
   calcInstallmentPreview() {
@@ -654,31 +668,36 @@ const app = {
     const baseDate = new Date(document.getElementById('inst-date').value + 'T12:00:00');
     const unitVal = Number((total / count).toFixed(2));
 
-    for (let i = 0; i < count; i++) {
-      const d = new Date(baseDate);
-      d.setMonth(d.getMonth() + i);
-      const iso = d.toISOString().split('T')[0];
+    try {
+      for (let i = 0; i < count; i++) {
+        const d = new Date(baseDate);
+        d.setMonth(d.getMonth() + i);
+        const iso = d.toISOString().split('T')[0];
 
-      await db.addMovement({
-        clientId,
-        type: 'payment',
-        title: `Parcela ${desc}`,
-        installmentLabel: `${i + 1}/${count}`,
-        qty: 1,
-        unitPrice: unitVal,
-        total: unitVal,
-        date: iso,
-        description: `${desc} (${i + 1}/${count})`
-      });
+        await db.addMovement({
+          clientId,
+          type: 'payment',
+          title: `Parcela ${desc}`,
+          installmentLabel: `${i + 1}/${count}`,
+          qty: 1,
+          unitPrice: unitVal,
+          total: unitVal,
+          date: iso,
+          description: `${desc} (${i + 1}/${count})`
+        });
+      }
+
+      document.getElementById('form-installment').reset();
+      this.calcInstallmentPreview();
+      this.setDefaultDates();
+      await this.refreshData();
+      this.renderAll();
+      this.backToClient();
+      this.toast(`${count} parcela(s) gerada(s)!`);
+    } catch (err) {
+      console.error('Erro ao gerar parcelamento:', err);
+      this.toast('Erro ao gerar parcelamento');
     }
-
-    document.getElementById('form-installment').reset();
-    this.calcInstallmentPreview();
-    this.setDefaultDates();
-    await this.refreshData();
-    this.renderAll();
-    this.backToClient();
-    this.toast(`${count} parcela(s) gerada(s)!`);
   },
 
   toggleProfitType() {
@@ -734,31 +753,36 @@ const app = {
 
     const photo = this.state.uploads.prodImgData || '';
 
-    await db.addMovement({
-      clientId,
-      type: 'product',
-      title: name,
-      qty,
-      unitPrice: price,
-      total,
-      profitPercent: type === 'percent' ? pct : Math.round((profit / (total || 1)) * 100),
-      profit,
-      date,
-      photo
-    });
+    try {
+      await db.addMovement({
+        clientId,
+        type: 'product',
+        title: name,
+        qty,
+        unitPrice: price,
+        total,
+        profitPercent: type === 'percent' ? pct : Math.round((profit / (total || 1)) * 100),
+        profit,
+        date,
+        photo
+      });
 
-    await db.upsertStockItem({ name, price, profitPercent: pct, photo, deltaQty: -qty });
+      await db.upsertStockItem({ name, price, profitPercent: pct, photo, deltaQty: -qty });
 
-    document.getElementById('form-product').reset();
-    this.state.uploads.prodImgData = '';
-    document.getElementById('prod-img-preview').innerHTML = `<i data-lucide="image"></i>`;
-    this.updateProfitPreview();
-    this.setDefaultDates();
+      document.getElementById('form-product').reset();
+      this.state.uploads.prodImgData = '';
+      document.getElementById('prod-img-preview').innerHTML = `<i data-lucide="image"></i>`;
+      this.updateProfitPreview();
+      this.setDefaultDates();
 
-    await this.refreshData();
-    this.renderAll();
-    this.backToClient();
-    this.toast('Produto adicionado!');
+      await this.refreshData();
+      this.renderAll();
+      this.backToClient();
+      this.toast('Produto adicionado!');
+    } catch (err) {
+      console.error('Erro ao adicionar produto:', err);
+      this.toast('Erro ao salvar produto');
+    }
   },
 
   toggleClientExtra() {
@@ -778,28 +802,33 @@ const app = {
     const tier = document.getElementById('cli-tier').value;
     const notes = document.getElementById('cli-notes').value.trim() || 'Sem observação';
 
-    const created = await db.addClient({
-      name,
-      tier,
-      photo: '',
-      notes,
-      lastPaymentDate: '',
-      extra: {
-        doc: document.getElementById('cli-doc').value.trim(),
-        address: document.getElementById('cli-address').value.trim(),
-        phone: document.getElementById('cli-phone').value.trim(),
-        email: document.getElementById('cli-email').value.trim(),
-        birth: document.getElementById('cli-birth').value,
-        gender: document.getElementById('cli-gender').value
-      }
-    });
+    try {
+      const created = await db.addClient({
+        name,
+        tier,
+        photo: '',
+        notes,
+        lastPaymentDate: '',
+        extra: {
+          doc: document.getElementById('cli-doc').value.trim(),
+          address: document.getElementById('cli-address').value.trim(),
+          phone: document.getElementById('cli-phone').value.trim(),
+          email: document.getElementById('cli-email').value.trim(),
+          birth: document.getElementById('cli-birth').value,
+          gender: document.getElementById('cli-gender').value
+        }
+      });
 
-    document.getElementById('form-client').reset();
+      document.getElementById('form-client').reset();
 
-    await this.refreshData();
-    this.renderAll();
-    this.openClient(created.id);
-    this.toast('Cliente cadastrado!');
+      await this.refreshData();
+      this.renderAll();
+      this.openClient(created.id);
+      this.toast('Cliente cadastrado!');
+    } catch (err) {
+      console.error('Erro ao cadastrar cliente:', err);
+      this.toast('Erro ao cadastrar cliente');
+    }
   },
 
   async saveStockItem(e) {
@@ -810,26 +839,31 @@ const app = {
     const qty = Math.max(1, Number(document.getElementById('stk-qty').value || 1));
     const photo = this.state.uploads.stkImgData || '';
 
-    await db.upsertStockItem({
-      name,
-      price,
-      profitPercent,
-      photo,
-      qty,
-      deltaQty: 0
-    });
+    try {
+      await db.upsertStockItem({
+        name,
+        price,
+        profitPercent,
+        photo,
+        qty,
+        deltaQty: 0
+      });
 
-    document.getElementById('form-stock').reset();
-    document.getElementById('stk-percent').value = 30;
-    document.getElementById('stk-qty').value = 1;
-    this.state.uploads.stkImgData = '';
-    document.getElementById('stk-img-preview').innerHTML = `<i data-lucide="image"></i>`;
+      document.getElementById('form-stock').reset();
+      document.getElementById('stk-percent').value = 30;
+      document.getElementById('stk-qty').value = 1;
+      this.state.uploads.stkImgData = '';
+      document.getElementById('stk-img-preview').innerHTML = `<i data-lucide="image"></i>`;
 
-    this.closeModal('modal-add-stock');
-    await this.refreshData();
-    this.renderStock();
-    this.safeIcons();
-    this.toast('Produto adicionado ao estoque!');
+      this.closeModal('modal-add-stock');
+      await this.refreshData();
+      this.renderStock();
+      this.safeIcons();
+      this.toast('Produto adicionado ao estoque!');
+    } catch (err) {
+      console.error('Erro ao salvar estoque:', err);
+      this.toast('Erro ao salvar no estoque');
+    }
   },
 
   openEditStock(stockId) {
@@ -865,18 +899,23 @@ const app = {
       photo: this.state.uploads.editStkImgData || ''
     };
 
-    if (typeof db.updateStockItem === 'function') {
-      await db.updateStockItem(id, patch);
-    } else {
-      Object.assign(existing, patch);
-      if (typeof db.saveStock === 'function') await db.saveStock(this.state.stock);
-    }
+    try {
+      if (typeof db.updateStockItem === 'function') {
+        await db.updateStockItem(id, patch);
+      } else {
+        Object.assign(existing, patch);
+        if (typeof db.saveStock === 'function') await db.saveStock(this.state.stock);
+      }
 
-    this.closeModal('modal-edit-stock');
-    await this.refreshData();
-    this.renderStock();
-    this.safeIcons();
-    this.toast('Item do estoque atualizado!');
+      this.closeModal('modal-edit-stock');
+      await this.refreshData();
+      this.renderStock();
+      this.safeIcons();
+      this.toast('Item do estoque atualizado!');
+    } catch (err) {
+      console.error('Erro ao editar estoque:', err);
+      this.toast('Erro ao atualizar item');
+    }
   },
 
   renderStock() {
@@ -891,7 +930,7 @@ const app = {
     listEl.innerHTML = this.state.stock.map(item => `
       <div class="client-card">
         <div class="avatar-box" onclick="app.useStockItem('${item.id}')">
-          ${item.photo ? `<img src="${item.photo}" alt="${item.name}" />` : `<i data-lucide="gem"></i>`}
+          ${item.photo ? `<img src="${item.photo}" alt="${this.escapeHtml(item.name)}" />` : `<i data-lucide="gem"></i>`}
         </div>
         <div class="client-info" onclick="app.useStockItem('${item.id}')">
           <div class="client-name">${this.escapeHtml(item.name)}</div>
@@ -926,7 +965,7 @@ const app = {
     document.getElementById('prod-qty').value = 1;
     if (item.photo) {
       this.state.uploads.prodImgData = item.photo;
-      document.getElementById('prod-img-preview').innerHTML = `<img src="${item.photo}" alt="${item.name}" />`;
+      document.getElementById('prod-img-preview').innerHTML = `<img src="${item.photo}" alt="${this.escapeHtml(item.name)}" />`;
     }
     this.updateProfitPreview();
     this.navigate('add-product');
@@ -1183,14 +1222,18 @@ const app = {
     document.getElementById(counterId).textContent = `${el.value.length}/${max}`;
   },
 
-  resetDemoData() {
-    db.resetSeed();
-    this.closeModal('modal-config');
-    this.refreshData().then(() => {
+  async resetDemoData() {
+    try {
+      await db.resetSeed();
+      this.closeModal('modal-config');
+      await this.refreshData();
       this.renderAll();
       this.navigate('home');
       this.toast('Dados de exemplo restaurados!');
-    });
+    } catch (err) {
+      console.error('Erro ao restaurar dados:', err);
+      this.toast('Não foi possível restaurar os dados');
+    }
   },
 
   escapeHtml(str) {
@@ -1201,5 +1244,3 @@ const app = {
       .replace(/"/g, '&quot;');
   }
 };
-
-document.addEventListener('DOMContentLoaded', () => app.init());
