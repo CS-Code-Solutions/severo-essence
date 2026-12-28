@@ -16,7 +16,9 @@ const app = {
     stock: [],
     uploads: {
       prodImgData: '',
-      stkImgData: ''
+      stkImgData: '',
+      editMovImgData: '',
+      editStkImgData: ''
     }
   },
 
@@ -307,7 +309,6 @@ const app = {
       }
     });
 
-    // Calcula saldo a receber e lucro potencial embutido nos saldos em aberto
     let toReceive = 0;
     let pendingProfit = 0;
     let debtorsCount = 0;
@@ -507,9 +508,14 @@ const app = {
               <div class="move-title">${this.escapeHtml(m.title)}</div>
               <div class="move-date">${this.formatDateBR(m.date)}</div>
             </div>
-            <button class="btn-delete-move" onclick="app.removeMovement('${m.id}')" title="Excluir">
-              <i data-lucide="trash-2" style="width:16px;"></i>
-            </button>
+            <div style="margin-left:auto;display:flex;gap:4px;">
+              <button class="btn-delete-move" onclick="app.openEditMovement('${m.id}')" title="Editar produto">
+                <i data-lucide="pencil" style="width:16px;"></i>
+              </button>
+              <button class="btn-delete-move" onclick="app.removeMovement('${m.id}')" title="Excluir">
+                <i data-lucide="trash-2" style="width:16px;"></i>
+              </button>
+            </div>
           </div>
           <div class="badges-row">
             <span class="badge badge-neutral">Qtd: ${m.qty}</span>
@@ -522,6 +528,76 @@ const app = {
     }).join('');
 
     this.safeIcons();
+  },
+
+  openEditMovement(movementId) {
+    const mov = this.state.movements.find(m => m.id === movementId && m.type === 'product');
+    if (!mov) return;
+
+    document.getElementById('edit-mov-id').value = mov.id;
+    document.getElementById('edit-mov-name').value = mov.title || '';
+    document.getElementById('edit-mov-price').value = Number(mov.unitPrice || 0);
+    document.getElementById('edit-mov-qty').value = Math.max(1, Number(mov.qty || 1));
+    document.getElementById('edit-mov-percent').value = Number(mov.profitPercent ?? 30);
+    document.getElementById('edit-mov-date').value = mov.date || new Date().toISOString().split('T')[0];
+
+    this.state.uploads.editMovImgData = mov.photo || '';
+    const preview = document.getElementById('edit-mov-img-preview');
+    preview.innerHTML = mov.photo
+      ? `<img src="${mov.photo}" alt="${this.escapeHtml(mov.title)}" />`
+      : `<i data-lucide="image"></i>`;
+
+    this.updateEditMovementPreview();
+    this.openModal('modal-edit-movement');
+  },
+
+  updateEditMovementPreview() {
+    const price = Number(document.getElementById('edit-mov-price')?.value || 0);
+    const qty = Math.max(1, Number(document.getElementById('edit-mov-qty')?.value || 1));
+    const pct = Math.min(100, Math.max(0, Number(document.getElementById('edit-mov-percent')?.value || 0)));
+    const total = price * qty;
+    const profit = total * (pct / 100);
+    const el = document.getElementById('edit-mov-preview');
+    if (el) el.textContent = `${this.formatBRL(total)} / ${this.formatBRL(profit)}`;
+  },
+
+  async saveEditedMovement(e) {
+    e.preventDefault();
+    const id = document.getElementById('edit-mov-id').value;
+    const existing = this.state.movements.find(m => m.id === id);
+    if (!existing) return;
+
+    const title = document.getElementById('edit-mov-name').value.trim();
+    const unitPrice = Number(document.getElementById('edit-mov-price').value);
+    const qty = Math.max(1, Number(document.getElementById('edit-mov-qty').value || 1));
+    const profitPercent = Math.min(100, Math.max(0, Number(document.getElementById('edit-mov-percent').value ?? 30)));
+    const date = document.getElementById('edit-mov-date').value;
+    const total = Number((unitPrice * qty).toFixed(2));
+    const profit = Number((total * (profitPercent / 100)).toFixed(2));
+    const photo = this.state.uploads.editMovImgData || '';
+
+    const patch = {
+      title,
+      unitPrice,
+      qty,
+      total,
+      profitPercent,
+      profit,
+      date,
+      photo
+    };
+
+    if (typeof db.updateMovement === 'function') {
+      await db.updateMovement(id, patch);
+    } else {
+      Object.assign(existing, patch);
+      if (typeof db.saveMovements === 'function') await db.saveMovements(this.state.movements);
+    }
+
+    this.closeModal('modal-edit-movement');
+    await this.refreshData();
+    this.renderAll();
+    this.toast('Produto atualizado!');
   },
 
   async removeMovement(movementId) {
@@ -756,6 +832,53 @@ const app = {
     this.toast('Produto adicionado ao estoque!');
   },
 
+  openEditStock(stockId) {
+    const item = this.state.stock.find(s => s.id === stockId);
+    if (!item) return;
+
+    document.getElementById('edit-stk-id').value = item.id;
+    document.getElementById('edit-stk-name').value = item.name || '';
+    document.getElementById('edit-stk-price').value = Number(item.price || 0);
+    document.getElementById('edit-stk-percent').value = Number(item.profitPercent ?? 30);
+    document.getElementById('edit-stk-qty').value = Math.max(0, Number(item.qty || 0));
+
+    this.state.uploads.editStkImgData = item.photo || '';
+    const preview = document.getElementById('edit-stk-img-preview');
+    preview.innerHTML = item.photo
+      ? `<img src="${item.photo}" alt="${this.escapeHtml(item.name)}" />`
+      : `<i data-lucide="image"></i>`;
+
+    this.openModal('modal-edit-stock');
+  },
+
+  async saveEditedStockItem(e) {
+    e.preventDefault();
+    const id = document.getElementById('edit-stk-id').value;
+    const existing = this.state.stock.find(s => s.id === id);
+    if (!existing) return;
+
+    const patch = {
+      name: document.getElementById('edit-stk-name').value.trim(),
+      price: Number(document.getElementById('edit-stk-price').value),
+      profitPercent: Math.min(100, Math.max(0, Number(document.getElementById('edit-stk-percent').value ?? 30))),
+      qty: Math.max(0, Number(document.getElementById('edit-stk-qty').value || 0)),
+      photo: this.state.uploads.editStkImgData || ''
+    };
+
+    if (typeof db.updateStockItem === 'function') {
+      await db.updateStockItem(id, patch);
+    } else {
+      Object.assign(existing, patch);
+      if (typeof db.saveStock === 'function') await db.saveStock(this.state.stock);
+    }
+
+    this.closeModal('modal-edit-stock');
+    await this.refreshData();
+    this.renderStock();
+    this.safeIcons();
+    this.toast('Item do estoque atualizado!');
+  },
+
   renderStock() {
     const listEl = document.getElementById('stock-list');
     if (!listEl) return;
@@ -766,18 +889,21 @@ const app = {
     }
 
     listEl.innerHTML = this.state.stock.map(item => `
-      <div class="client-card" onclick="app.useStockItem('${item.id}')">
-        <div class="avatar-box">
+      <div class="client-card">
+        <div class="avatar-box" onclick="app.useStockItem('${item.id}')">
           ${item.photo ? `<img src="${item.photo}" alt="${item.name}" />` : `<i data-lucide="gem"></i>`}
         </div>
-        <div class="client-info">
+        <div class="client-info" onclick="app.useStockItem('${item.id}')">
           <div class="client-name">${this.escapeHtml(item.name)}</div>
           <div class="client-obs">Unit: ${this.formatBRL(item.price)} • Comissão: ${item.profitPercent ?? 30}%</div>
           <div class="badges-row">
             <span class="badge badge-gold">Estoque: ${item.qty}</span>
           </div>
         </div>
-        <i data-lucide="plus-circle" style="color: var(--brand-gold);"></i>
+        <button type="button" class="btn-delete-move" onclick="event.stopPropagation(); app.openEditStock('${item.id}')" title="Editar item">
+          <i data-lucide="pencil" style="width:16px;"></i>
+        </button>
+        <i data-lucide="plus-circle" style="color: var(--brand-gold); cursor:pointer;" onclick="app.useStockItem('${item.id}')" title="Usar no cliente"></i>
       </div>
     `).join('');
 
