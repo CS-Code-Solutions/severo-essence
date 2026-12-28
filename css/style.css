@@ -51,9 +51,13 @@ body {
 .auth-gate {
   position: fixed;
   inset: 0;
-  background:
-    linear-gradient(155deg, rgba(62, 44, 28, 0.68) 0%, rgba(92, 67, 46, 0.76) 75%),
-    url('../fundo.jpg') center center / cover no-repeat fixed;
+  background-color: var(--brand-dark);
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(62, 44, 28, 0.12) 0%, rgba(47, 36, 27, 0.52) 100%),
+    url('../fundo.jpg');
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
   display: flex;
   align-items: center;
   justify-content: center;
