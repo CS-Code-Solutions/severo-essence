@@ -120,6 +120,29 @@
             Calculado sobre vendas do recorte e margem média de clientes com saldo aberto.
           </p>
         </div>
+
+        <!-- Campo visível de status das vencidas e próximas (2 dias) -->
+        <div class="projection-card" id="home-due-banner" onclick="app.openConfigModal()" style="margin-top:10px;cursor:pointer;">
+          <div class="projection-head">
+            <span class="projection-title">
+              <i data-lucide="alert-triangle"></i> Status de Vencimentos
+            </span>
+            <span class="badge badge-success" id="home-due-badge">Em dia</span>
+          </div>
+          <div class="projection-metrics">
+            <div class="projection-item">
+              <span>Vencidas</span>
+              <strong id="home-due-overdue">0 (R$ 0,00)</strong>
+            </div>
+            <div class="projection-item">
+              <span>Vencem em 2 dias</span>
+              <strong id="home-due-soon">0 (R$ 0,00)</strong>
+            </div>
+          </div>
+          <p class="projection-note" id="home-due-note">
+            Toque para visualizar detalhes e dar baixa nas parcelas.
+          </p>
+        </div>
       </header>
 
       <main class="content">
@@ -700,7 +723,6 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL: CONFIGURAÇÕES (AJUSTADO) ==================== -->
     <div class="modal-overlay" id="modal-config" onclick="app.closeModalOnOverlay(event, 'modal-config')">
       <div class="modal-card" style="max-height:86vh;overflow-y:auto;">
         <h3>Severo Essence</h3>
@@ -713,7 +735,7 @@
         <div class="soft-box" style="margin-bottom:14px;">
           <div class="soft-box-header" style="margin-bottom:6px;">
             <strong>Avisos de vencimento</strong>
-            <span class="muted-text" id="due-alerts-summary">0 vencidos • 0 em 2 dias</span>
+            <span class="muted-text" id="due-alerts-summary">0 vencido(s) • 0 em 2 dias</span>
           </div>
           <div id="due-alerts-list" class="cards-list" style="gap:6px;"></div>
         </div>
