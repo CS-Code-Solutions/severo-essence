@@ -131,6 +131,36 @@ const app = {
     return { overdue, dueSoon };
   },
 
+  renderHomeDueBanner() {
+    const badgeEl = document.getElementById('home-due-badge');
+    const overdueEl = document.getElementById('home-due-overdue');
+    const soonEl = document.getElementById('home-due-soon');
+    const noteEl = document.getElementById('home-due-note');
+    if (!badgeEl || !overdueEl || !soonEl || !noteEl) return;
+
+    const { overdue, dueSoon } = this.getDueAlerts();
+    const overdueSum = overdue.reduce((acc, i) => acc + i.amount, 0);
+    const soonSum = dueSoon.reduce((acc, i) => acc + i.amount, 0);
+
+    overdueEl.textContent = `${overdue.length} (${this.formatBRL(overdueSum)})`;
+    soonEl.textContent = `${dueSoon.length} (${this.formatBRL(soonSum)})`;
+
+    badgeEl.classList.remove('badge-success', 'badge-danger', 'badge-gold');
+    if (overdue.length > 0) {
+      badgeEl.classList.add('badge-danger');
+      badgeEl.textContent = `${overdue.length} vencida(s)`;
+      noteEl.textContent = 'Há parcelas vencidas. Toque para abrir os avisos e dar baixa.';
+    } else if (dueSoon.length > 0) {
+      badgeEl.classList.add('badge-gold');
+      badgeEl.textContent = `${dueSoon.length} em 2 dias`;
+      noteEl.textContent = 'Existem parcelas próximas do vencimento. Toque para revisar.';
+    } else {
+      badgeEl.classList.add('badge-success');
+      badgeEl.textContent = 'Em dia';
+      noteEl.textContent = 'Nenhuma parcela vencida ou nos próximos 2 dias.';
+    }
+  },
+
   renderDueAlerts() {
     const summaryEl = document.getElementById('due-alerts-summary');
     const listEl = document.getElementById('due-alerts-list');
@@ -243,6 +273,7 @@ const app = {
   renderAll() {
     this.populateMonthSelector();
     this.renderKPIs();
+    this.renderHomeDueBanner();
     this.renderClients();
     this.renderManageClients();
     this.renderStock();
