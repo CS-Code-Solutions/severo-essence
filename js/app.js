@@ -97,22 +97,21 @@ const app = {
   },
 
   getDueAlerts() {
-    const clientMap = new Map(this.state.clients.map(c => [c.id, c]));
     const overdue = [];
     const dueSoon = [];
+    const clientMap = new Map(this.state.clients.map(c => [c.id, c]));
 
-    this.state.clients.forEach(client => {
-      const info = this.getClientBalance(client.id);
-      if (info.balance <= 0) return;
+    this.state.movements
+      .filter(m => m.type === 'payment' && m.status === 'pending' && m.date)
+      .forEach(m => {
+        const client = clientMap.get(m.clientId);
+        if (!client) return;
 
-      const scheduled = this.state.movements.filter(
-        m => m.clientId === client.id && m.type === 'payment' && m.date
-      );
-
-      scheduled.forEach(m => {
         const diff = this._dayDiffFromToday(m.date);
         if (diff === null) return;
+
         const item = {
+          id: m.id,
           clientId: client.id,
           clientName: client.name || 'Cliente',
           title: m.title || 'Parcela',
@@ -121,15 +120,15 @@ const app = {
           amount: Number(m.total || 0),
           diff
         };
+
         if (diff < 0) overdue.push(item);
         else if (diff >= 0 && diff <= 2) dueSoon.push(item);
       });
-    });
 
     overdue.sort((a, b) => a.date.localeCompare(b.date));
     dueSoon.sort((a, b) => a.date.localeCompare(b.date));
 
-    return { overdue, dueSoon, clientMap };
+    return { overdue, dueSoon };
   },
 
   renderDueAlerts() {
@@ -154,13 +153,18 @@ const app = {
           : `Vence em ${item.diff}d`;
 
       return `
-        <div class="move-card" style="padding:9px 10px;cursor:pointer;" onclick="app.closeModal('modal-config'); app.openClient('${item.clientId}');">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="move-card" style="padding:9px 10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;" onclick="app.closeModal('modal-config'); app.openClient('${item.clientId}');">
             <strong style="font-size:0.84rem;color:var(--brand-dark);">${this.escapeHtml(item.clientName)}</strong>
             <span class="badge ${badgeClass}">${statusText}</span>
           </div>
           <div class="muted-text" style="margin-top:3px;">
             ${this.escapeHtml(item.title)} ${item.label ? `(${this.escapeHtml(item.label)})` : ''} • ${this.formatDateBR(item.date)} • ${this.formatBRL(item.amount)}
+          </div>
+          <div style="margin-top:6px;display:flex;justify-content:flex-end;">
+            <button type="button" class="btn-outline" style="padding:4px 10px;font-size:0.76rem;" onclick="event.stopPropagation(); app.markMovementPaid('${item.id}')">
+              <i data-lucide="check" style="width:14px;"></i> Marcar como paga
+            </button>
           </div>
         </div>
       `;
@@ -170,6 +174,8 @@ const app = {
       ...overdue.map(item => renderRow(item, true)),
       ...dueSoon.map(item => renderRow(item, false))
     ].join('');
+
+    this.safeIcons();
   },
 
   formatMonthLabel(ym) {
@@ -367,9 +373,12 @@ const app = {
         sold += val;
         profitSum += Number(m.profit ?? val * 0.3);
       } else if (m.type === 'payment') {
-        paymentsCount += 1;
-        paid += Number(m.total || 0);
-        if (!lastPayDate || m.date > lastPayDate) lastPayDate = m.date;
+        const isPending = m.status === 'pending';
+        if (!isPending) {
+          paymentsCount += 1;
+          paid += Number(m.total || 0);
+          if (!lastPayDate || m.date > lastPayDate) lastPayDate = m.date;
+        }
       }
     });
 
@@ -411,7 +420,7 @@ const app = {
         const val = Number(m.total || 0);
         totalSold += val;
         totalProfit += Number(m.profit ?? val * 0.3);
-      } else if (m.type === 'payment') {
+      } else if (m.type === 'payment' && m.status !== 'pending') {
         totalReceived += Number(m.total || 0);
       }
     });
@@ -702,11 +711,19 @@ const app = {
 
     listEl.innerHTML = info.movements.map(m => {
       if (m.type === 'payment') {
+        const isPending = m.status === 'pending';
+        const diff = isPending ? this._dayDiffFromToday(m.date) : null;
+        const statusBadge = isPending
+          ? (diff !== null && diff < 0
+              ? `<span class="badge badge-danger">Vencida • ${this.formatBRL(m.total)}</span>`
+              : `<span class="badge badge-gold">Pendente • ${this.formatBRL(m.total)}</span>`)
+          : `<span class="badge badge-success">Valor pago ${this.formatBRL(m.total)}</span>`;
+
         return `
           <div class="move-card payment">
             <div class="move-top">
-              <div class="avatar-box" style="width:42px;height:42px;background:var(--success-bg);color:var(--success-text);">
-                <i data-lucide="check-circle-2"></i>
+              <div class="avatar-box" style="width:42px;height:42px;background:${isPending ? 'rgba(184,147,82,0.16)' : 'var(--success-bg)'};color:${isPending ? 'var(--brand-dark)' : 'var(--success-text)'};">
+                <i data-lucide="${isPending ? 'clock' : 'check-circle-2'}"></i>
               </div>
               <div>
                 <div class="move-title">${this.escapeHtml(m.title)} ${m.installmentLabel ? `(${m.installmentLabel})` : ''}</div>
@@ -716,8 +733,13 @@ const app = {
                 <i data-lucide="trash-2" style="width:16px;"></i>
               </button>
             </div>
-            <div class="badges-row">
-              <span class="badge badge-success">Valor pago ${this.formatBRL(m.total)}</span>
+            <div class="badges-row" style="align-items:center;justify-content:space-between;">
+              ${statusBadge}
+              ${isPending ? `
+                <button type="button" class="btn-outline" style="padding:4px 10px;font-size:0.76rem;" onclick="app.markMovementPaid('${m.id}')">
+                  <i data-lucide="check" style="width:14px;"></i> Dar baixa
+                </button>
+              ` : ''}
             </div>
           </div>
         `;
@@ -757,6 +779,27 @@ const app = {
     }).join('');
 
     this.safeIcons();
+  },
+
+  async markMovementPaid(movementId) {
+    const mov = this.state.movements.find(m => m.id === movementId);
+    if (!mov) return;
+
+    const paidAt = new Date().toISOString().split('T')[0];
+
+    try {
+      await db.updateMovement(movementId, {
+        status: 'paid',
+        paidAt
+      });
+      await db.updateClient(mov.clientId, { lastPaymentDate: paidAt });
+      await this.refreshData();
+      this.renderAll();
+      this.toast('Parcela marcada como paga!');
+    } catch (err) {
+      console.error('Erro ao dar baixa na parcela:', err);
+      this.toast('Erro ao dar baixa na parcela');
+    }
   },
 
   openEditMovement(movementId) {
@@ -853,6 +896,8 @@ const app = {
       await db.addMovement({
         clientId,
         type: 'payment',
+        status: 'paid',
+        paidAt: date,
         title: 'Pagamento único',
         installmentLabel: '1/1',
         qty: 1,
@@ -901,6 +946,7 @@ const app = {
         await db.addMovement({
           clientId,
           type: 'payment',
+          status: 'pending',
           title: `Parcela ${desc}`,
           installmentLabel: `${i + 1}/${count}`,
           qty: 1,
@@ -917,7 +963,7 @@ const app = {
       await this.refreshData();
       this.renderAll();
       this.backToClient();
-      this.toast(`${count} parcela(s) gerada(s)!`);
+      this.toast(`${count} parcela(s) pendente(s) gerada(s)!`);
     } catch (err) {
       console.error('Erro ao gerar parcelamento:', err);
       this.toast('Erro ao gerar parcelamento');
@@ -1292,9 +1338,18 @@ const app = {
     let balance = 0;
     const rows = movs.map((m, idx) => {
       const isPayment = m.type === 'payment';
-      balance += isPayment ? -Number(m.total || 0) : Number(m.total || 0);
+      const isPending = isPayment && m.status === 'pending';
+
+      if (isPayment && !isPending) {
+        balance -= Number(m.total || 0);
+      } else if (!isPayment) {
+        balance += Number(m.total || 0);
+      }
+
       const qtyLabel = isPayment ? (m.installmentLabel || '1/1') : String(m.qty);
-      const rowTotal = isPayment ? `- ${this.formatBRL(m.total)}` : this.formatBRL(m.total);
+      const rowTotal = isPayment
+        ? (isPending ? `Pend. ${this.formatBRL(m.total)}` : `- ${this.formatBRL(m.total)}`)
+        : this.formatBRL(m.total);
 
       return [
         String(idx + 1),
