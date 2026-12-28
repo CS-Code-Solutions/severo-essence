@@ -11,6 +11,7 @@ const app = {
     selectedMonth: '',
     clientFilter: 'all',
     selectedClientId: null,
+    connected: false,
     clients: [],
     movements: [],
     stock: [],
@@ -40,7 +41,7 @@ const app = {
       await this.refreshData();
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
-      this.toast('Erro ao carregar dados do Firestore');
+      this.toast('Erro ao carregar dados');
     }
     this.populateMonthSelector();
     this.renderAll();
@@ -69,6 +70,106 @@ const app = {
     this.state.clients = Array.isArray(clients) ? clients : [];
     this.state.movements = Array.isArray(movements) ? movements : [];
     this.state.stock = Array.isArray(stock) ? stock : [];
+  },
+
+  setConnectionStatus(isConnected) {
+    this.state.connected = Boolean(isConnected);
+    const badge = document.getElementById('connection-status-badge');
+    if (!badge) return;
+    badge.textContent = this.state.connected ? 'Conectado' : 'Desconectado';
+    badge.classList.remove('badge-success', 'badge-danger');
+    badge.classList.add(this.state.connected ? 'badge-success' : 'badge-danger');
+  },
+
+  openConfigModal() {
+    this.setConnectionStatus(this.state.connected);
+    this.renderDueAlerts();
+    this.openModal('modal-config');
+  },
+
+  _dayDiffFromToday(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const targetUtc = Date.UTC(y, m - 1, d);
+    return Math.round((targetUtc - todayUtc) / 86400000);
+  },
+
+  getDueAlerts() {
+    const clientMap = new Map(this.state.clients.map(c => [c.id, c]));
+    const overdue = [];
+    const dueSoon = [];
+
+    this.state.clients.forEach(client => {
+      const info = this.getClientBalance(client.id);
+      if (info.balance <= 0) return;
+
+      const scheduled = this.state.movements.filter(
+        m => m.clientId === client.id && m.type === 'payment' && m.date
+      );
+
+      scheduled.forEach(m => {
+        const diff = this._dayDiffFromToday(m.date);
+        if (diff === null) return;
+        const item = {
+          clientId: client.id,
+          clientName: client.name || 'Cliente',
+          title: m.title || 'Parcela',
+          label: m.installmentLabel || '',
+          date: m.date,
+          amount: Number(m.total || 0),
+          diff
+        };
+        if (diff < 0) overdue.push(item);
+        else if (diff >= 0 && diff <= 2) dueSoon.push(item);
+      });
+    });
+
+    overdue.sort((a, b) => a.date.localeCompare(b.date));
+    dueSoon.sort((a, b) => a.date.localeCompare(b.date));
+
+    return { overdue, dueSoon, clientMap };
+  },
+
+  renderDueAlerts() {
+    const summaryEl = document.getElementById('due-alerts-summary');
+    const listEl = document.getElementById('due-alerts-list');
+    if (!summaryEl || !listEl) return;
+
+    const { overdue, dueSoon } = this.getDueAlerts();
+    summaryEl.textContent = `${overdue.length} vencido(s) • ${dueSoon.length} em 2 dias`;
+
+    if (!overdue.length && !dueSoon.length) {
+      listEl.innerHTML = `<div class="muted-text">Nenhum pagamento vencido ou próximo do vencimento.</div>`;
+      return;
+    }
+
+    const renderRow = (item, isOverdue) => {
+      const badgeClass = isOverdue ? 'badge-danger' : 'badge-gold';
+      const statusText = isOverdue
+        ? `Vencido há ${Math.abs(item.diff)}d`
+        : item.diff === 0
+          ? 'Vence hoje'
+          : `Vence em ${item.diff}d`;
+
+      return `
+        <div class="move-card" style="padding:9px 10px;cursor:pointer;" onclick="app.closeModal('modal-config'); app.openClient('${item.clientId}');">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:0.84rem;color:var(--brand-dark);">${this.escapeHtml(item.clientName)}</strong>
+            <span class="badge ${badgeClass}">${statusText}</span>
+          </div>
+          <div class="muted-text" style="margin-top:3px;">
+            ${this.escapeHtml(item.title)} ${item.label ? `(${this.escapeHtml(item.label)})` : ''} • ${this.formatDateBR(item.date)} • ${this.formatBRL(item.amount)}
+          </div>
+        </div>
+      `;
+    };
+
+    listEl.innerHTML = [
+      ...overdue.map(item => renderRow(item, true)),
+      ...dueSoon.map(item => renderRow(item, false))
+    ].join('');
   },
 
   formatMonthLabel(ym) {
@@ -139,6 +240,7 @@ const app = {
     this.renderClients();
     this.renderManageClients();
     this.renderStock();
+    this.renderDueAlerts();
     if (this.state.selectedClientId) {
       this.renderClientMovements(this.state.selectedClientId);
     }
@@ -542,13 +644,9 @@ const app = {
     if (!ok) return;
 
     try {
-      if (typeof db.deleteClient === 'function') {
-        await db.deleteClient(clientId);
-      } else {
-        console.warn('db.deleteClient não está definido no js/db.js');
-        this.toast('Adicione deleteClient no js/db.js para excluir no banco');
-        return;
-      }
+      const clientMovs = this.state.movements.filter(m => m.clientId === clientId);
+      await Promise.all(clientMovs.map(m => db.deleteMovement(m.id)));
+      await db.deleteClient(clientId);
 
       if (this.state.selectedClientId === clientId) {
         this.state.selectedClientId = null;
@@ -719,12 +817,7 @@ const app = {
     };
 
     try {
-      if (typeof db.updateMovement === 'function') {
-        await db.updateMovement(id, patch);
-      } else {
-        Object.assign(existing, patch);
-        if (typeof db.saveMovements === 'function') await db.saveMovements(this.state.movements);
-      }
+      await db.updateMovement(id, patch);
       this.closeModal('modal-edit-movement');
       await this.refreshData();
       this.renderAll();
@@ -1030,13 +1123,7 @@ const app = {
     };
 
     try {
-      if (typeof db.updateStockItem === 'function') {
-        await db.updateStockItem(id, patch);
-      } else {
-        Object.assign(existing, patch);
-        if (typeof db.saveStock === 'function') await db.saveStock(this.state.stock);
-      }
-
+      await db.updateStockItem(id, patch);
       this.closeModal('modal-edit-stock');
       await this.refreshData();
       this.renderStock();
@@ -1152,10 +1239,8 @@ const app = {
     }
 
     const logoData = await this.loadLogoDataUrl('logoes.png');
-
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-
     const pageWidth = doc.internal.pageSize.getWidth();
     let y = 16;
 
@@ -1291,8 +1376,7 @@ const app = {
     }
 
     const safeClient = client.name.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const fileName = `Extrato-${safeClient}.pdf`;
-    doc.save(fileName);
+    doc.save(`Extrato-${safeClient}.pdf`);
     this.toast('PDF baixado com sucesso!');
   },
 
@@ -1350,20 +1434,6 @@ const app = {
 
   updateCounter(el, counterId, max) {
     document.getElementById(counterId).textContent = `${el.value.length}/${max}`;
-  },
-
-  async resetDemoData() {
-    try {
-      await db.resetSeed();
-      this.closeModal('modal-config');
-      await this.refreshData();
-      this.renderAll();
-      this.navigate('home');
-      this.toast('Dados de exemplo restaurados!');
-    } catch (err) {
-      console.error('Erro ao restaurar dados:', err);
-      this.toast('Não foi possível restaurar os dados');
-    }
   },
 
   escapeHtml(str) {
