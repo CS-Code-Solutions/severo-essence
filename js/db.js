@@ -78,6 +78,17 @@ const db = {
     this._writeLocal(data);
   },
 
+  async deleteClient(clientId) {
+    if (this.driver === 'firestore' && this.firestoreRef) {
+      const { deleteDoc, doc, db: fs } = this.firestoreRef;
+      await deleteDoc(doc(fs, 'severo_clients', clientId));
+      return;
+    }
+    const data = this._readLocal();
+    data.clients = data.clients.filter(c => c.id !== clientId);
+    this._writeLocal(data);
+  },
+
   async getMovements() {
     if (this.driver === 'firestore' && this.firestoreRef) {
       const { getDocs, collection, db: fs } = this.firestoreRef;
