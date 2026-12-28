@@ -394,6 +394,7 @@ const app = {
     let paymentsCount = 0;
     let sold = 0;
     let paid = 0;
+    let pendingPayments = 0;
     let profitSum = 0;
     let lastPayDate = '';
 
@@ -405,7 +406,9 @@ const app = {
         profitSum += Number(m.profit ?? val * 0.3);
       } else if (m.type === 'payment') {
         const isPending = m.status === 'pending';
-        if (!isPending) {
+        if (isPending) {
+          pendingPayments += Number(m.total || 0);
+        } else {
           paymentsCount += 1;
           paid += Number(m.total || 0);
           if (!lastPayDate || m.date > lastPayDate) lastPayDate = m.date;
@@ -414,14 +417,18 @@ const app = {
     });
 
     const avgMargin = sold > 0 ? Math.min(1, Math.max(0, profitSum / sold)) : 0.3;
+    const netBalance = Number((sold - paid).toFixed(2));
+    const effectiveReceivable = Number(Math.max(netBalance, pendingPayments).toFixed(2));
 
     return {
       productsCount,
       paymentsCount,
       sold,
       paid,
+      pendingPayments: Number(pendingPayments.toFixed(2)),
       avgMargin,
-      balance: Number((sold - paid).toFixed(2)),
+      balance: netBalance,
+      effectiveReceivable,
       lastPayDate,
       movements: movs.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
     };
@@ -462,9 +469,9 @@ const app = {
 
     this.state.clients.forEach(c => {
       const info = this.getClientBalance(c.id);
-      if (info.balance > 0) {
-        toReceive += info.balance;
-        pendingProfit += info.balance * info.avgMargin;
+      if (info.effectiveReceivable > 0) {
+        toReceive += info.effectiveReceivable;
+        pendingProfit += info.effectiveReceivable * info.avgMargin;
         debtorsCount += 1;
       }
     });
@@ -490,7 +497,7 @@ const app = {
     if (totalEl) totalEl.textContent = this.formatBRL(projectedProfit);
     if (noteEl) {
       noteEl.textContent = debtorsCount > 0
-        ? `Inclui margem estimada sobre ${this.formatBRL(toReceive)} em aberto (${debtorsCount} cliente(s)).`
+        ? `Inclui margem estimada sobre ${this.formatBRL(toReceive)} em aberto/pendente (${debtorsCount} cliente(s)).`
         : 'Sem saldos em aberto no momento; projeção igual ao lucro apurado.';
     }
 
@@ -523,9 +530,9 @@ const app = {
     const now = new Date();
     const clients = this.state.clients.filter(c => {
       if (query && !(c.name || '').toLowerCase().includes(query)) return false;
-      const bal = this.getClientBalance(c.id).balance;
-      if (this.state.clientFilter === 'debtors') return bal > 0;
-      if (this.state.clientFilter === 'credit') return bal <= 0;
+      const info = this.getClientBalance(c.id);
+      if (this.state.clientFilter === 'debtors') return info.effectiveReceivable > 0;
+      if (this.state.clientFilter === 'credit') return info.effectiveReceivable <= 0;
       return true;
     });
 
@@ -544,8 +551,8 @@ const app = {
       }
 
       let balanceBadge = `<span class="badge badge-success">Quitado</span>`;
-      if (info.balance > 0) {
-        balanceBadge = `<span class="badge badge-danger">Devendo ${this.formatBRL(info.balance)}</span>`;
+      if (info.effectiveReceivable > 0) {
+        balanceBadge = `<span class="badge badge-danger">A receber ${this.formatBRL(info.effectiveReceivable)}</span>`;
       } else if (info.balance < 0) {
         balanceBadge = `<span class="badge badge-success">Haver ${this.formatBRL(Math.abs(info.balance))}</span>`;
       }
@@ -591,8 +598,8 @@ const app = {
       const info = this.getClientBalance(c.id);
       let balanceText = 'Quitado';
       let balanceClass = 'badge-success';
-      if (info.balance > 0) {
-        balanceText = `Devendo ${this.formatBRL(info.balance)}`;
+      if (info.effectiveReceivable > 0) {
+        balanceText = `A receber ${this.formatBRL(info.effectiveReceivable)}`;
         balanceClass = 'badge-danger';
       } else if (info.balance < 0) {
         balanceText = `Haver ${this.formatBRL(Math.abs(info.balance))}`;
