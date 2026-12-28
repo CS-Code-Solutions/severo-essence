@@ -137,6 +137,7 @@ const app = {
     this.populateMonthSelector();
     this.renderKPIs();
     this.renderClients();
+    this.renderManageClients();
     this.renderStock();
     if (this.state.selectedClientId) {
       this.renderClientMovements(this.state.selectedClientId);
@@ -161,6 +162,10 @@ const app = {
     const fab = document.getElementById('fab-btn');
     const hideFabViews = ['add-payment', 'add-installment', 'add-product', 'add-client', 'stock'];
     if (fab) fab.style.display = hideFabViews.includes(viewName) ? 'none' : 'flex';
+
+    if (viewName === 'add-client') {
+      this.renderManageClients();
+    }
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
     this.safeIcons();
@@ -420,6 +425,142 @@ const app = {
     }).join('');
 
     this.safeIcons();
+  },
+
+  renderManageClients() {
+    const listEl = document.getElementById('manage-clients-list');
+    const countEl = document.getElementById('manage-clients-count');
+    if (countEl) countEl.textContent = this.state.clients.length;
+    if (!listEl) return;
+
+    if (!this.state.clients.length) {
+      listEl.innerHTML = `<div class="empty-state">Nenhum cliente cadastrado ainda.</div>`;
+      return;
+    }
+
+    const tierLabels = {
+      excelente: 'Excelente',
+      bom: 'Bom pagador',
+      atencao: 'Atenção'
+    };
+
+    listEl.innerHTML = this.state.clients.map(c => {
+      const tierText = tierLabels[c.tier] || 'Cliente';
+      const info = this.getClientBalance(c.id);
+      let balanceText = 'Quitado';
+      let balanceClass = 'badge-success';
+      if (info.balance > 0) {
+        balanceText = `Devendo ${this.formatBRL(info.balance)}`;
+        balanceClass = 'badge-danger';
+      } else if (info.balance < 0) {
+        balanceText = `Haver ${this.formatBRL(Math.abs(info.balance))}`;
+      }
+
+      return `
+        <div class="client-card" style="cursor:default;">
+          <div class="avatar-box" style="width:46px;height:46px;cursor:pointer;" onclick="app.openClient('${c.id}')">
+            ${(c.name || '?').charAt(0).toUpperCase()}
+          </div>
+          <div class="client-info" style="cursor:pointer;" onclick="app.openClient('${c.id}')">
+            <div class="client-name">${this.escapeHtml(c.name)}</div>
+            <div class="client-obs">${this.escapeHtml(c.notes || 'Sem observação')}</div>
+            <div class="badges-row">
+              <span class="badge badge-neutral">${tierText}</span>
+              <span class="badge ${balanceClass}">${balanceText}</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:4px;flex-shrink:0;">
+            <button type="button" class="btn-delete-move" onclick="event.stopPropagation(); app.openEditClient('${c.id}')" title="Editar cliente">
+              <i data-lucide="pencil" style="width:17px;"></i>
+            </button>
+            <button type="button" class="btn-delete-move" onclick="event.stopPropagation(); app.removeClient('${c.id}')" title="Excluir cliente" style="color:var(--danger-text);">
+              <i data-lucide="trash-2" style="width:17px;"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    this.safeIcons();
+  },
+
+  openEditClient(clientId) {
+    const client = this.state.clients.find(c => c.id === clientId);
+    if (!client) return;
+
+    const extra = client.extra || {};
+    document.getElementById('edit-cli-id').value = client.id;
+    document.getElementById('edit-cli-name').value = client.name || '';
+    document.getElementById('edit-cli-tier').value = client.tier || 'excelente';
+    document.getElementById('edit-cli-doc').value = extra.doc || '';
+    document.getElementById('edit-cli-address').value = extra.address || '';
+    document.getElementById('edit-cli-phone').value = extra.phone || '';
+    document.getElementById('edit-cli-email').value = extra.email || '';
+    document.getElementById('edit-cli-birth').value = extra.birth || '';
+    document.getElementById('edit-cli-gender').value = extra.gender || '';
+    document.getElementById('edit-cli-notes').value = client.notes === 'Sem observação' ? '' : (client.notes || '');
+
+    this.openModal('modal-edit-client');
+  },
+
+  async saveEditedClient(e) {
+    e.preventDefault();
+    const id = document.getElementById('edit-cli-id').value;
+    if (!id) return;
+
+    const patch = {
+      name: document.getElementById('edit-cli-name').value.trim(),
+      tier: document.getElementById('edit-cli-tier').value,
+      notes: document.getElementById('edit-cli-notes').value.trim() || 'Sem observação',
+      extra: {
+        doc: document.getElementById('edit-cli-doc').value.trim(),
+        address: document.getElementById('edit-cli-address').value.trim(),
+        phone: document.getElementById('edit-cli-phone').value.trim(),
+        email: document.getElementById('edit-cli-email').value.trim(),
+        birth: document.getElementById('edit-cli-birth').value,
+        gender: document.getElementById('edit-cli-gender').value
+      }
+    };
+
+    try {
+      await db.updateClient(id, patch);
+      this.closeModal('modal-edit-client');
+      await this.refreshData();
+      this.renderAll();
+      this.toast('Cliente atualizado!');
+    } catch (err) {
+      console.error('Erro ao editar cliente:', err);
+      this.toast('Erro ao atualizar cliente');
+    }
+  },
+
+  async removeClient(clientId) {
+    const client = this.state.clients.find(c => c.id === clientId);
+    if (!client) return;
+
+    const ok = window.confirm(`Deseja realmente excluir o cliente "${client.name}"?`);
+    if (!ok) return;
+
+    try {
+      if (typeof db.deleteClient === 'function') {
+        await db.deleteClient(clientId);
+      } else {
+        console.warn('db.deleteClient não está definido no js/db.js');
+        this.toast('Adicione deleteClient no js/db.js para excluir no banco');
+        return;
+      }
+
+      if (this.state.selectedClientId === clientId) {
+        this.state.selectedClientId = null;
+      }
+
+      await this.refreshData();
+      this.renderAll();
+      this.toast('Cliente excluído!');
+    } catch (err) {
+      console.error('Erro ao excluir cliente:', err);
+      this.toast('Não foi possível excluir o cliente');
+    }
   },
 
   openClient(clientId) {
@@ -793,7 +934,7 @@ const app = {
     const notes = document.getElementById('cli-notes').value.trim() || 'Sem observação';
 
     try {
-      const created = await db.addClient({
+      await db.addClient({
         name,
         tier,
         photo: '',
@@ -813,7 +954,6 @@ const app = {
 
       await this.refreshData();
       this.renderAll();
-      this.openClient(created.id);
       this.toast('Cliente cadastrado!');
     } catch (err) {
       console.error('Erro ao cadastrar cliente:', err);
